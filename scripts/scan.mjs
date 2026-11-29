@@ -3,6 +3,32 @@
 // global cues, sector strength and market regime; ranks the best intraday and swing setups;
 // analyses commodities; and records how the previous picks actually performed.
 // Output: data/latest.json and data/history.json (published to the repo's `data` branch).
+
+// Polite rate limiting for Yahoo: max 2 requests in flight, ≥350 ms apart, and exponential
+// back-off (honouring Retry-After) whenever Yahoo answers 429 Too Many Requests.
+const nativeFetch = globalThis.fetch;
+let inFlight = 0, lastStart = 0;
+const waitTurn = async () => {
+  for (;;) {
+    const gap = Date.now() - lastStart;
+    if (inFlight < 2 && gap >= 350) { inFlight++; lastStart = Date.now(); return; }
+    await new Promise((r) => setTimeout(r, Math.max(50, 350 - gap)));
+  }
+};
+globalThis.fetch = async (url, opt = {}) => {
+  if (!/yahoo\.com/.test(String(url))) return nativeFetch(url, opt);
+  let delay = 2000;
+  for (let attempt = 0; ; attempt++) {
+    await waitTurn();
+    let r;
+    try { r = await nativeFetch(url, opt); } finally { inFlight--; }
+    if (r.status !== 429 || attempt >= 5) return r;
+    const ra = Number(r.headers.get('retry-after'));
+    await new Promise((res) => setTimeout(res, ra > 0 ? ra * 1000 : delay));
+    delay *= 2;
+  }
+};
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { fetchDaily, fetchIntraday, googleNews, splitSession, istNow } from '../src/engine/data.js';
@@ -61,11 +87,12 @@ async function marketContext() {
   log('Loading market context…');
   const syms = [...new Set([...MARKETS.map((m) => m.sym), ...Object.values(SECTOR_INDEX).map((s) => s[0])])];
   const daily = {};
-  await pool(syms, 6, async (s) => { daily[s] = (await fetchDaily(s, '2y')).bars; });
+  await pool(syms, 3, async (s) => { daily[s] = (await fetchDaily(s, '2y')).bars; });
   const pre = {};
   await pool(['ES=F', 'NQ=F', '^N225', '^KS11', '^HSI', 'INR=X', 'BZ=F'], 4, async (s) => { pre[s] = await liveChange(s); });
 
   const nifty = daily['^NSEI'];
+  if (!nifty) throw new Error('Could not load Nifty data from Yahoo even after backing off — aborting scan');
   const n = nifty.length;
   const nc = nifty.map((b) => b.c);
   const ema = (a, p) => { const k = 2 / (p + 1); let e = a[0]; return a.map((x) => (e = x * k + e * (1 - k))); };
@@ -93,7 +120,9 @@ async function marketContext() {
 // ---------------------------------------------------------------- 2. per-stock analysis
 async function analyseStock(sym, sector, ctx) {
   const ysym = `${sym}.NS`;
-  const { bars: all } = await fetchDaily(ysym, '3y');
+  let all;
+  try { all = (await fetchDaily(ysym, '3y')).bars; }
+  catch (e) { all = await nseHistory(sym, 9); if (all.length) log('↳', sym, 'using NSE official history'); }
   if (all.length < 300) throw new Error('short history');
   const { completed: bars } = splitSession(all);
   const n = bars.length, i = n - 1;
@@ -232,7 +261,7 @@ async function main() {
   log('Context ready. Regime', ctx.regime, 'pre-market', JSON.stringify(Object.fromEntries(Object.entries(ctx.pre).map(([k, v]) => [k, r2(v.changePct)]))));
 
   const entries = Object.entries(UNIVERSE);
-  const results = (await pool(entries, 5, async ([sym, sector]) => { const r = await analyseStock(sym, sector, ctx); log('✓', sym); return r; })).filter((r) => r && !r.error);
+  const results = (await pool(entries, 3, async ([sym, sector]) => { const r = await analyseStock(sym, sector, ctx); log('✓', sym); return r; })).filter((r) => r && !r.error);
   log(`Analysed ${results.length}/${entries.length} stocks`);
   const session = (() => { const d = istNow(); const iso = d.toISOString().slice(0, 10); const wd = d.getUTCDay(); const mins = d.getUTCHours() * 60 + d.getUTCMinutes(); if (wd >= 1 && wd <= 5 && mins < 15 * 60 + 30) return iso; let x = new Date(iso + 'T00:00:00Z'); do x = new Date(x.getTime() + 864e5); while ([0, 6].includes(x.getUTCDay())); return x.toISOString().slice(0, 10); })();
 
