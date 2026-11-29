@@ -43,7 +43,7 @@ function returnsByDate(bars) {
   return m;
 }
 
-function stats(xs, ys) {
+export function stats(xs, ys) {
   const n = xs.length;
   if (n < 40) return null;
   const mx = xs.reduce((s, x) => s + x, 0) / n, my = ys.reduce((s, y) => s + y, 0) / n;
@@ -63,7 +63,7 @@ function stats(xs, ys) {
 }
 
 // Pair stock returns with a market's returns, respecting time zones.
-function align(stockBars, mktBars, mode, lookback = 500) {
+export function align(stockBars, mktBars, mode, lookback = 500) {
   const sRet = returnsByDate(stockBars);
   const mDates = mktBars.map((b) => b.date);
   const mRet = returnsByDate(mktBars);

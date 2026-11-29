@@ -8,6 +8,7 @@ import { HBars, IntradayChart, MultiLineChart, ProCandleChart } from './src/comp
 import { analyse } from './src/engine/analyse';
 import { searchSymbols } from './src/engine/data';
 import { fetchMorningPicks } from './src/engine/daily';
+import { applyCues, commoditySnapshot, CUE_SYMBOLS, liveCues } from './src/engine/morning';
 import { nseDashboard } from './src/engine/nse';
 import { C, dayName, fmt, inr, signed, tone } from './src/theme';
 
@@ -127,7 +128,7 @@ function PickCard({ p, run, swing }) {
       <Text style={[styles.small, { marginTop: 4 }]} numberOfLines={open ? 6 : 2}>
         {swing ? `Tech ${Math.round(p.tech)} · Sentiment ${Math.round(p.sentiment)} · ` : `Setup quality ${Math.round(p.quality)}/100 · `}
         {p.backtest?.trades ? `Backtest: ${Math.round(p.backtest.winRate)}% wins, ${p.backtest.avgR > 0 ? '+' : ''}${p.backtest.avgR}R avg (${p.backtest.trades} trades)` : 'Backtest: too few trades'}
-        {p.preMarketPct != null ? ` · Pre-market cue ${signed(p.preMarketPct)}` : ''}
+        {p.preMarketPct != null ? ` · Live global cue ${signed(p.preMarketPct)}${p.cueAgainst ? ' ⚠ against the trade' : ''}` : ''}
       </Text>
       {p.catalysts?.length > 0 && <Text style={[styles.small, { color: p.catalysts[0].dir > 0 ? C.green : p.catalysts[0].dir < 0 ? C.red : C.amber }]} numberOfLines={open ? 3 : 1}>⚡ {p.catalysts[0].type}: {p.catalysts[0].title}</Text>}
       {open && p.why?.map((w, i) => <Text key={i} style={styles.small}>• {w}</Text>)}
@@ -138,26 +139,30 @@ function PickCard({ p, run, swing }) {
 
 function Home({ recent, run, err }) {
   const { width } = useWindowDimensions();
-  const [D, setD] = useState(null), [dErr, setDErr] = useState(null), [N, setN] = useState(null), [loading, setLoading] = useState(true);
+  const [raw, setRaw] = useState(null), [dErr, setDErr] = useState(null), [N, setN] = useState(null), [loading, setLoading] = useState(true);
+  const [cues, setCues] = useState(null), [coms, setComs] = useState(null);
   const load = useCallback(async () => {
     setLoading(true);
     const [d, n] = await Promise.allSettled([fetchMorningPicks(), nseDashboard()]);
-    if (d.status === 'fulfilled') { setD(d.value); setDErr(null); } else setDErr(d.reason?.message || 'unavailable');
+    if (d.status === 'fulfilled') { setRaw(d.value); setDErr(null); } else setDErr(d.reason?.message || 'unavailable');
     if (n.status === 'fulfilled') setN(n.value);
     setLoading(false);
+    liveCues().then(setCues).catch(() => {});
+    commoditySnapshot().then(setComs).catch(() => {});
   }, []);
+  const D = useMemo(() => (raw && cues ? applyCues(raw, cues) : raw && { ...raw, intraday: { longs: raw.intraday.longs.slice(0, 6), shorts: raw.intraday.shorts.slice(0, 4) } }), [raw, cues]);
   useEffect(() => { load(); }, [load]);
-  const M = D?.market, mood = N?.mood;
+  const M = D?.market, mood = N?.mood || M?.mood;
   const sectors = N?.sectors?.length ? N.sectors : (M?.sectors || []).map((x) => ({ name: x.name.replace(/^Nifty /, ''), pct: x.d1 }));
   const tileW = (width - 32 - 24 - 12) / 3;
   const gen = D ? new Date(D.generatedAt) : null;
   const fresh = D && D.session >= new Date(Date.now() + 19800000).toISOString().slice(0, 10);
-  const pre = M?.preMarket || {};
-  const PRE = [['ES=F', 'US futures'], ['NQ=F', 'Nasdaq fut.'], ['^N225', 'Nikkei'], ['^KS11', 'KOSPI'], ['^HSI', 'Hang Seng'], ['BZ=F', 'Brent'], ['INR=X', 'USD/INR']];
+  const pre = cues?.live || {};
+  const PRE = CUE_SYMBOLS;
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.text} />}>
       <Text style={styles.h1}>Today's market</Text>
-      <Text style={styles.muted}>{D ? `Setups for ${dayName(D.session)} · scanned ${gen.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}, ${gen.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : loading ? 'Loading today\'s setups…' : ''}</Text>
+      <Text style={styles.muted}>{D ? `Setups for ${dayName(D.session)} · NSE close ${D.lastClose ? dayName(D.lastClose) : ''} · scanned ${gen.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}, ${gen.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : loading ? 'Loading today\'s setups…' : ''}</Text>
       {D && !fresh && <Text style={[styles.small, { color: C.amber }]}>These are the latest available setups; today's scan runs around 8:40 AM on trading days.</Text>}
       {err && <Text style={styles.err}>{err}</Text>}
       {dErr && <Card><Text style={styles.muted}>Morning setups unavailable: {dErr}</Text></Card>}
@@ -178,8 +183,8 @@ function Home({ recent, run, err }) {
         </Card>
       )}
 
-      {M && (
-        <Card title="Pre-market global cues">
+      {cues && (
+        <Card title="Live global cues">
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {PRE.filter(([s]) => pre[s]).map(([s, l]) => (
               <View key={s} style={[styles.mini, { backgroundColor: heat(s === 'INR=X' ? -pre[s].changePct * 3 : pre[s].changePct) }]}>
@@ -187,7 +192,7 @@ function Home({ recent, run, err }) {
               </View>
             ))}
           </View>
-          <Text style={[styles.small, { marginTop: 6 }]}>Live at scan time. US futures and Asian markets trade before NSE opens.</Text>
+          <Text style={[styles.small, { marginTop: 6 }]}>Live as of {cues.at.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}. US futures and Asian markets trade before NSE opens; each pick below is adjusted by how strongly that stock follows them.</Text>
         </Card>
       )}
 
@@ -216,13 +221,14 @@ function Home({ recent, run, err }) {
 
           <Text style={styles.h2}>Commodities</Text>
           <Text style={styles.small}>International prices in ₹ (MCX is usually a little higher due to import duty; % moves track closely).</Text>
-          {D.commodities.map((c) => (
+          {!coms && <Text style={styles.muted}>Loading commodities…</Text>}
+          {(coms || []).map((c) => (
             <Pressable key={c.sym} onPress={() => run(c.sym)} style={styles.pick}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Text style={{ fontSize: 18 }}>{c.icon}</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: C.text, fontWeight: '800' }}>{c.name} <Text style={styles.small}>{c.unit}</Text></Text>
-                  <Text style={styles.small}>Intraday: {c.intraday.side}{c.intraday.entry ? ` @ ${fmt(c.intraday.entry)} · SL ${fmt(c.intraday.stop)} · T1 ${fmt(c.intraday.targets[0])}` : ''} · Swing: {c.swing.side}</Text>
+                  <Text style={styles.small}>Intraday: {c.intraday.side}{c.intraday.entry ? ` @ ${fmt(c.intraday.entry)} · SL ${fmt(c.intraday.stop)} · T1 ${fmt(c.intraday.targets[0])}` : ''} · Swing: {c.swing.side} · quality {Math.round(c.intraday.quality)}</Text>
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
                   <Text style={{ color: C.text, fontWeight: '700' }}>{inr(c.price, 0)}</Text>

@@ -157,6 +157,7 @@ export async function analyse(symbol, onStep = () => {}, opts = {}) {
   const tf15Prev = tf15 && tf15.date !== todayIst ? tf15 : null;
   const iSc = intradayScore(completed, Ic, nC - 1, { tf15: tf15Prev, live: liveInfo });
   const intradayPlan = intradayPlanFrom(iSc, range, atrNow, price);
+  if (commodity) intradayPlan.timing = 'MCX trades about 9:00 AM–11:30 PM; levels use the international daily range, so treat them as approximate for MCX.';
   // Swing = technical + sentiment
   const ctx = prepareSwingContext(completed, nifty);
   let sectorRs = null;
@@ -179,7 +180,7 @@ export async function analyse(symbol, onStep = () => {}, opts = {}) {
 
   return {
     symbol, name: commodity ? `${COMMODITIES[symbol].name} (${COMMODITIES[symbol].unit})` : name, commodity,
-    exchange: commodity ? 'Commodity' : symbol.endsWith('.BO') ? 'BSE' : 'NSE', sector: commodity ? 'Commodity' : info.sector, summary: info.longBusinessSummary,
+    exchange: commodity ? 'Commodity (international, ₹)' : symbol.endsWith('.BO') ? 'BSE' : 'NSE', sector: commodity ? null : info.sector, summary: info.longBusinessSummary,
     marketState: marketState(), asOf: new Date(), price, changePct: (price / prevClose - 1) * 100, prevClose,
     bars, I, intraday, vwapLine, tf15, signals, techScore, techLabel: biasLabel(techScore), ...sr, patterns, fib, range, plans, backtest,
     news, newsScore, catalysts, mood, fund, risk, global: glob, globalScore, check, earningsSoon, sectorRs,

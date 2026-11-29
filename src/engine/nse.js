@@ -73,8 +73,11 @@ export async function nseQuote(symbol) {
   };
 }
 
-/** Official daily bhavcopy bars; `chunks` × 3 months, newest first. */
-export async function nseHistory(symbol, chunks = 2) {
+/**
+ * Official daily bhavcopy bars; `chunks` × 3 months. With `adjust`, splits/bonuses are
+ * back-adjusted using NSE's own adjusted "previous close" on the ex-date.
+ */
+export async function nseHistory(symbol, chunks = 2, { adjust = false } = {}) {
   let end = 'today';
   const all = [];
   for (let k = 0; k < chunks; k++) {
@@ -88,7 +91,33 @@ export async function nseHistory(symbol, chunks = 2) {
   }
   const byDate = {};
   for (const b of all) byDate[b.date] = b;
-  return Object.values(byDate).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const bars = Object.values(byDate).sort((a, b) => (a.date < b.date ? -1 : 1));
+  if (adjust) {
+    for (let k = bars.length - 1; k > 0; k--) {
+      const f = bars[k].pc / bars[k - 1].c;
+      if (isFinite(f) && f > 0 && Math.abs(f - 1) > 0.03) {
+        for (let j = 0; j < k; j++) { const b = bars[j]; b.o *= f; b.h *= f; b.l *= f; b.c *= f; b.pc *= f; b.v = b.v / f; }
+      }
+    }
+  }
+  return bars.map((b) => ({ ...b, t: Date.parse(b.date + 'T09:15:00+05:30') / 1000 }));
+}
+
+/** Official NSE index history (12 months per call) */
+export async function nseIndexHistory(indexName, chunks = 2) {
+  let end = 'today';
+  const byDate = {};
+  for (let k = 0; k < chunks; k++) {
+    const j = await callTool(HIST, 'get_index_history', { indexName, months: 12, endDate: end });
+    for (const d of j.data || []) byDate[d.date] = { date: d.date, o: d.open, h: d.high, l: d.low, c: d.close, v: d.volume || 0, pe: d.pe };
+    if (!j.next_end_date) break;
+    end = j.next_end_date;
+  }
+  return Object.values(byDate).sort((a, b) => (a.date < b.date ? -1 : 1)).map((b) => ({ ...b, t: Date.parse(b.date + 'T09:15:00+05:30') / 1000 }));
+}
+
+export async function nseMarketMood() {
+  return callTool(HIST, 'get_market_mood', { date: 'today' });
 }
 
 /** Market dashboard data from NSE's official end-of-day service */
