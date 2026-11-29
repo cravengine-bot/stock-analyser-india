@@ -10,7 +10,7 @@ import { googleNews, istNow } from '../src/engine/data.js';
 import { addIndicators, supportResistance } from '../src/engine/indicators.js';
 import { SECTOR_INDEX } from '../src/engine/global.js';
 import { analyseNews, detectCatalysts } from '../src/engine/sentiment.js';
-import { nseHistory, nseIndexHistory, nseMarketMood } from '../src/engine/nse.js';
+import { nseCorporateActions, nseHistory, nseIndexHistory, nseMarketMood } from '../src/engine/nse.js';
 import {
   backtestIntraday, backtestSwing, ewmaVariance, fastRange, intradayPlanFrom, intradayScore,
   prepareSwingContext, swingPlanFrom, swingScore,
@@ -19,6 +19,7 @@ import NIFTY100 from './nifty100.json' with { type: 'json' };
 
 const OUT = process.argv[2] || 'data';
 const UNIVERSE = NIFTY100.stocks;
+const NAMES = NIFTY100.names || {};
 fs.mkdirSync(OUT, { recursive: true });
 const clip = (x, a = -1, b = 1) => Math.max(a, Math.min(b, x));
 const r2 = (x) => (x == null || !isFinite(x) ? null : Math.round(x * 100) / 100);
@@ -198,11 +199,26 @@ async function main() {
     const sw = swingScore(r.bars, r.I, r.i, { ...r.sctx, sectorRs: r.sectorRs });
     return { r, pri: Math.max(r.iSc.dir ? r.iSc.quality : 0, sw.dir > 0 ? sw.quality : 0) };
   }).sort((a, b) => b.pri - a.pri);
+  const plusDays = (iso, n) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
   await pool(prelim.slice(0, 50), 3, async ({ r }) => {
-    const arts = await googleNews(`${r.sym} share`, 3).catch(() => []);
+    // News: search by company name and keep only headlines that actually mention the company
+    const name = NAMES[r.sym] || r.sym;
+    const key = name.toLowerCase().split(/[\s']/)[0];
+    const arts = (await googleNews(`"${name}" shares`, 3).catch(() => [])).filter((a) => {
+      const t = a.title.toLowerCase();
+      return t.includes(key) || t.includes(r.sym.toLowerCase());
+    });
     await sleep(200);
     r.news = analyseNews(arts);
     r.catalysts = detectCatalysts(r.news.articles);
+    // Official NSE corporate actions in the next 3 weeks (split/bonus/rights change the price basis)
+    try {
+      const acts = await nseCorporateActions(r.sym, session, plusDays(session, 21));
+      const txt = (a) => JSON.stringify(a).toLowerCase();
+      const risky = acts.filter((a) => /split|bonus|rights|demerger|consolidation|scheme of arrangement/.test(txt(a)));
+      r.corpAction = risky.length ? risky.map((a) => a.purpose || a.subject || a.action || txt(a).slice(0, 80)).join('; ') : null;
+      r.corpActionDates = risky.map((a) => a.exDate || a.ex_date || a.exdate || a.recordDate || a.record_date).filter(Boolean);
+    } catch { r.corpAction = null; }
   });
 
   const regime = ctx.regime, intradayPicks = [], swingPicks = [];
@@ -218,7 +234,7 @@ async function main() {
         sector: d * sec, marketRegime: d * regime, volume: r.vr > 1.5 ? 0.5 : 0,
       };
       const base = 0.38 * factors.technical + 0.15 * factors.backtestEdge + 0.15 * factors.newsCatalyst + 0.1 * factors.sector + 0.07 * factors.marketRegime + 0.03 * factors.volume;
-      const veto = (r.btI.avgR ?? 0) < -0.05 || factors.newsCatalyst < -0.4;
+      const veto = (r.btI.avgR ?? 0) <= 0 || factors.newsCatalyst < -0.4 || !!r.corpAction;
       if (!veto) intradayPicks.push({
         sym: r.sym, ysym: r.ysym, sector: r.sector, price: r2(r.price), d1: r2(r.d1), dir: d, baseScore: r2(base * 100), pickScore: r2(base * 100),
         factors: Object.fromEntries(Object.entries(factors).map(([k, v]) => [k, r2(v)])), ...compact(r.iPlan), backtest: btCompact(r.btI), catalysts,
@@ -229,7 +245,7 @@ async function main() {
     // Swing: technical + sentiment
     const sw = swingScore(r.bars, r.I, r.i, { ...r.sctx, sectorRs: r.sectorRs, news: r.news ? newsS : null });
     const sp = swingPlanFrom(sw, r.bars, r.I, r.i, supportResistance(r.bars, r.I.atr[r.i]));
-    if (sp.side === 'BUY' && !(r.btS.trades >= 5 && r.btS.avgR < -0.1)) {
+    if (sp.side === 'BUY' && !(r.btS.trades >= 5 && r.btS.avgR <= 0) && !r.corpAction) {
       const edge = r.btS.trades >= 5 ? clip((r.btS.avgR || 0) / 0.4) : 0;
       const score = 0.55 * (sw.quality / 100) + 0.15 * edge + 0.15 * newsS + 0.1 * sec + 0.05 * regime;
       swingPicks.push({
@@ -275,6 +291,7 @@ async function main() {
       swing: d.swing.map((p) => ({ sym: p.sym, result: p.outcome?.result, r: p.outcome?.r })),
     })),
     method: 'Intraday ranking: technical setup quality 38%, backtested edge 15%, news & catalysts 15%, live pre-market global cue 12% (computed on your phone), sector strength 10%, market trend 7%, volume 3%. Swing: technical + sentiment quality 55%, backtested edge 15%, news 15%, sector 10%, market trend 5%.',
+    excludedForCorporateActions: prelim.filter(({ r }) => r.corpAction).map(({ r }) => ({ sym: r.sym, action: r.corpAction, dates: r.corpActionDates })),
     disclaimer: 'Rules-based technical setups for education and research. Not investment advice. Past results do not guarantee future performance.',
   };
   fs.writeFileSync(path.join(OUT, 'latest.json'), JSON.stringify(latest));

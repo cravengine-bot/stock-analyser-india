@@ -5,6 +5,7 @@ import { COMMODITIES, isCommodity, loadCommodity } from './commodities';
 import { SECTOR_INDEX } from './global';
 import { exitSignals } from './levels';
 import { loadPriceData } from './sources';
+import { nseCorporateActions } from './nse';
 import { predictRange } from './range';
 import { analyseNews, detectCatalysts, marketMood } from './sentiment';
 import { backtestIntraday, backtestSwing, intradayPlanFrom, intradayScore, prepareSwingContext, swingPlanFrom, swingScore, tf15From5m } from './strategy';
@@ -174,7 +175,25 @@ export async function analyse(symbol, onStep = () => {}, opts = {}) {
     ...ctx, sectorRs, news: news.articles.length ? Math.max(-1, Math.min(1, news.score * 2 + catalysts.score * 0.5)) : null,
     global: glob?.cue ? globalScore / 100 : null, fund: commodity || !fund.table.length ? null : fund.score / 100, earningsSoon,
   });
-  const swingPlan = swingPlanFrom(sSc, completed, Ic, nC - 1, sr);
+  let swingPlan = swingPlanFrom(sSc, completed, Ic, nC - 1, sr);
+  // Official NSE corporate actions: a split/bonus/rights ex-date changes the price basis and invalidates levels
+  let corpActions = [];
+  if (!commodity && symbol.endsWith('.NS')) {
+    try {
+      const to = new Date(Date.now() + 21 * 864e5 + 19800000).toISOString().slice(0, 10);
+      const acts = await nseCorporateActions(symbol, todayIst, to);
+      corpActions = acts.filter((a) => /split|bonus|rights|demerger|consolidation|arrangement/i.test(`${a.actionType} ${a.purpose}`));
+    } catch {}
+  }
+  const exOnTarget = corpActions.find((a) => a.exDate === target);
+  if (exOnTarget) {
+    Object.assign(intradayPlan, { side: 'NO TRADE', headline: `${exOnTarget.purpose} — ex-date ${exOnTarget.exDate}`, entry: null, stop: null, targets: [], rr: null,
+      note: `The stock goes ex-${exOnTarget.purpose.toLowerCase()} on this session, so its price will adjust (factor ${exOnTarget.adjustmentFactor ?? '?'}). All levels from earlier prices are invalid — wait for the adjusted price.` });
+  }
+  if (corpActions.length) {
+    swingPlan = { ...swingPlan, side: 'WAIT', headline: `Corporate action ahead: ${corpActions.map((a) => `${a.purpose} (ex ${a.exDate})`).join(', ')}`, entry: null, stop: null, targets: [], rr: null,
+      note: 'A split/bonus/rights ex-date falls inside the swing window; price levels will change on that date. Reassess after the ex-date.' };
+  }
   const backtest = { intraday: backtestIntraday(completed, Ic), swing: backtestSwing(completed, Ic, ctx) };
   const plans = { intraday: intradayPlan, swing: swingPlan, exits: exitSignals(completed, Ic, range) };
 
@@ -183,7 +202,7 @@ export async function analyse(symbol, onStep = () => {}, opts = {}) {
     exchange: commodity ? 'Commodity (international, ₹)' : symbol.endsWith('.BO') ? 'BSE' : 'NSE', sector: commodity ? null : info.sector, summary: info.longBusinessSummary,
     marketState: marketState(), asOf: new Date(), price, changePct: (price / prevClose - 1) * 100, prevClose,
     bars, I, intraday, vwapLine, tf15, signals, techScore, techLabel: biasLabel(techScore), ...sr, patterns, fib, range, plans, backtest,
-    news, newsScore, catalysts, mood, fund, risk, global: glob, globalScore, check, earningsSoon, sectorRs,
+    news, newsScore, catalysts, mood, fund, risk, global: glob, globalScore, check, earningsSoon, sectorRs, corpActions,
     combined, combinedLabel: biasLabel(combined),
   };
 }

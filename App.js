@@ -461,6 +461,7 @@ function LevelsTab({ R, A, W }) {
   return (
     <>
       <RangeHero R={R} />
+      {A.corpActions?.length > 0 && <Card><Text style={{ color: C.amber }}>⚠ Corporate action: {A.corpActions.map((a) => `${a.purpose} — ex-date ${a.exDate}`).join(', ')}. Prices adjust on the ex-date; levels computed before it won't apply after.</Text></Card>}
       <PlanCard plan={A.plans.intraday} bt={A.backtest.intraday} />
       <PlanCard plan={A.plans.swing} bt={A.backtest.swing} />
       {A.plans.exits.length > 0 && (

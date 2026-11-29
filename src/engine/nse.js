@@ -22,6 +22,16 @@ function parseBody(text) {
 }
 
 async function post(url, body, timeoutMs = 12000) {
+  // Polite retries when NSE says it is busy (503) or rate-limited (429)
+  for (let attempt = 0; ; attempt++) {
+    try { return await postOnce(url, body, timeoutMs); } catch (e) {
+      if (!/HTTP (503|429|502)/.test(e.message) || attempt >= 4) throw e;
+      await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
+    }
+  }
+}
+
+async function postOnce(url, body, timeoutMs) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
@@ -136,4 +146,10 @@ export async function nseDashboard() {
     movers: movers.status === 'fulfilled' ? movers.value : null,
     sectors, date: all[0]?.date || mood.value?.date,
   };
+}
+
+/** Corporate actions (splits, bonuses, dividends…) between two dates — official NSE */
+export async function nseCorporateActions(symbol, fromDate, toDate) {
+  const j = await callTool(HIST, 'get_corporate_actions', { symbol: nseSymbol(symbol), fromDate, toDate });
+  return j.actions || j.data || j.corporate_actions || (Array.isArray(j) ? j : []);
 }
