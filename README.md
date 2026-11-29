@@ -2,6 +2,14 @@
 
 Built with React Native / Expo. All the analysis runs **on the phone**: no server, no API key.
 
+
+## What's new in v2.0
+- **Official NSE data:** prices now come from NSE's own market-data service (NSE MCP, launched 2026). It provides live quotes about 1–3 minutes behind and the official end-of-day bhavcopy. The last 6 months of daily candles are replaced with NSE's official OHLC, and Yahoo fills in the older history. The **Data** tab cross-checks NSE against BSE and Yahoo.
+- **Global tab:** shows how Nifty, Sensex, the stock's sector index and 17 world markets/macro factors (US, UK, Germany, France, Japan, Hong Kong, China, Korea, Taiwan, Singapore, Australia, crude, USD/INR, gold, US VIX) move this stock. For each it gives beta, correlation, what-if scenarios, an "overnight cue" model that predicts the opening gap, and a 3-month comparison chart.
+- **Entry / exit levels:** intraday and swing plans with entry zone, stop-loss, targets, reward:risk and breakout/breakdown triggers, plus live entry/exit signals.
+- **Interactive charts:** touch-and-drag crosshair, volume pane, toggleable overlays (moving averages, Bollinger, Ichimoku cloud, Supertrend, Parabolic SAR) and entry/stop/target lines drawn on the chart.
+- **26 indicators** (was 15). Added EMA 50/200, Ichimoku, Parabolic SAR, Aroon, ROC, Williams %R, Keltner, Donchian breakout, Chaikin Money Flow, VWAP, Heikin-Ashi and Fibonacci retracements.
+
 ## 1. Try it on your phone in 5 minutes (Expo Go)
 
 1. Install **Node.js LTS** on your laptop: https://nodejs.org

@@ -112,11 +112,13 @@ function trainML(bars, I, mktRet, useGap) {
   };
 }
 
-export function predictRange(completed, I, live, mktRet, targetDate) {
+export function predictRange(completed, I, live, mktRet, targetDate, gapHint = 0) {
   const n = completed.length, last = completed[n - 1];
   const prevClose = last.c;
   const hasOpen = !!live && isFinite(live.o);
-  const anchor = hasOpen ? live.o : prevClose;
+  // Before the open, shift the centre by the opening gap the global markets imply
+  const cueGap = hasOpen ? 0 : Math.max(-0.05, Math.min(0.05, gapHint || 0));
+  const anchor = hasOpen ? live.o : prevClose * (1 + cueGap);
   const gap = hasOpen ? live.o / prevClose - 1 : undefined;
   const est = {};
 
@@ -173,7 +175,7 @@ export function predictRange(completed, I, live, mktRet, targetDate) {
     wideHigh = Math.max(wideHigh, live.h);
   }
   return {
-    targetDate, anchor, anchorType: hasOpen ? "today's open" : 'previous close', prevClose,
+    targetDate, anchor, anchorType: hasOpen ? "today's open" : cueGap ? 'previous close + global cue' : 'previous close', prevClose, cueGapPct: cueGap * 100,
     gapPct: hasOpen ? gap * 100 : null, low, high, wideLow, wideHigh,
     estimates: est, weights, pivots: pv, sigmaPct: sigma * 100, atr: I.atr[n - 1], ml, realized,
   };

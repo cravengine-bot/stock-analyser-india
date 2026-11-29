@@ -137,7 +137,77 @@ export function addIndicators(bars) {
   I.st = s.st;
   I.stDir = s.dir;
   I.volSma20 = sma(v, 20);
+  addAdvanced(bars, I);
   return I;
+}
+
+
+// ---------------------------------------------------------------- advanced indicators
+function addAdvanced(bars, I) {
+  const n = bars.length;
+  const c = bars.map((b) => b.c), h = bars.map((b) => b.h), l = bars.map((b) => b.l), v = bars.map((b) => b.v);
+  I.ema50 = ema(c, 50);
+  I.ema200 = ema(c, 200);
+  // Ichimoku (9, 26, 52). spanA/spanB are stored at the bar they are PLOTTED on (shifted +26).
+  const h9 = rollMax(h, 9), l9 = rollMin(l, 9), h26 = rollMax(h, 26), l26 = rollMin(l, 26), h52 = rollMax(h, 52), l52 = rollMin(l, 52);
+  I.tenkan = h9.map((x, i) => (x + l9[i]) / 2);
+  I.kijun = h26.map((x, i) => (x + l26[i]) / 2);
+  I.spanA = c.map((_, i) => (i >= 26 ? (I.tenkan[i - 26] + I.kijun[i - 26]) / 2 : NaN));
+  I.spanB = c.map((_, i) => (i >= 26 ? (h52[i - 26] + l52[i - 26]) / 2 : NaN));
+  // Parabolic SAR (0.02 / 0.2)
+  const psar = new Array(n).fill(NaN);
+  let up = true, af = 0.02, ep = h[0], sar = l[0];
+  for (let i = 1; i < n; i++) {
+    sar = sar + af * (ep - sar);
+    if (up) {
+      sar = Math.min(sar, l[i - 1], i > 1 ? l[i - 2] : l[i - 1]);
+      if (l[i] < sar) { up = false; sar = ep; ep = l[i]; af = 0.02; }
+      else if (h[i] > ep) { ep = h[i]; af = Math.min(af + 0.02, 0.2); }
+    } else {
+      sar = Math.max(sar, h[i - 1], i > 1 ? h[i - 2] : h[i - 1]);
+      if (h[i] > sar) { up = true; sar = ep; ep = h[i]; af = 0.02; }
+      else if (l[i] < ep) { ep = l[i]; af = Math.min(af + 0.02, 0.2); }
+    }
+    psar[i] = sar;
+  }
+  I.psar = psar;
+  // Aroon (25)
+  I.aroonUp = c.map((_, i) => { if (i < 25) return NaN; let k = 0; for (let j = 0; j <= 25; j++) if (h[i - j] >= h[i - k]) k = j; return (100 * (25 - k)) / 25; });
+  I.aroonDn = c.map((_, i) => { if (i < 25) return NaN; let k = 0; for (let j = 0; j <= 25; j++) if (l[i - j] <= l[i - k]) k = j; return (100 * (25 - k)) / 25; });
+  I.roc = c.map((x, i) => (i >= 12 ? (x / c[i - 12] - 1) * 100 : NaN));
+  const h14 = rollMax(h, 14), l14 = rollMin(l, 14);
+  I.willr = c.map((x, i) => (-100 * (h14[i] - x)) / (h14[i] - l14[i] || NaN));
+  // Keltner (EMA20 ± 2×ATR10) and Donchian (20)
+  const e20 = ema(c, 20), a10 = wilder(trueRange(bars), 10);
+  I.kcUp = e20.map((x, i) => x + 2 * a10[i]);
+  I.kcLow = e20.map((x, i) => x - 2 * a10[i]);
+  I.dcUp = rollMax(h, 20);
+  I.dcLow = rollMin(l, 20);
+  // Chaikin Money Flow (20)
+  const mfv = bars.map((b) => ((b.c - b.l - (b.h - b.c)) / (b.h - b.l || 1)) * b.v);
+  I.cmf = c.map((_, i) => { if (i < 19) return NaN; let a = 0, b = 0; for (let j = i - 19; j <= i; j++) { a += mfv[j]; b += v[j]; } return b ? a / b : 0; });
+  // Rolling 20-day VWAP (daily) — intraday VWAP is computed separately
+  const tpv = bars.map((b) => ((b.h + b.l + b.c) / 3) * b.v);
+  I.vwap20 = c.map((_, i) => { if (i < 19) return NaN; let a = 0, b = 0; for (let j = i - 19; j <= i; j++) { a += tpv[j]; b += v[j]; } return b ? a / b : NaN; });
+  // Heikin-Ashi close/open
+  const haC = bars.map((b) => (b.o + b.h + b.l + b.c) / 4);
+  const haO = [ (bars[0].o + bars[0].c) / 2 ];
+  for (let i = 1; i < n; i++) haO.push((haO[i - 1] + haC[i - 1]) / 2);
+  I.haBull = haC.map((x, i) => x > haO[i]);
+}
+
+export function intradayVWAP(bars) {
+  let pv = 0, vv = 0;
+  return bars.map((b) => { pv += ((b.h + b.l + b.c) / 3) * (b.v || 0); vv += b.v || 0; return vv ? pv / vv : b.c; });
+}
+
+export function fibonacci(bars, lookback = 126) {
+  const d = bars.slice(-lookback);
+  let hi = -Infinity, lo = Infinity, hiI = 0, loI = 0;
+  d.forEach((b, i) => { if (b.h > hi) { hi = b.h; hiI = i; } if (b.l < lo) { lo = b.l; loI = i; } });
+  const upMove = loI < hiI; // swing low came first → retracements measured down from the high
+  const levels = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1].map((r) => ({ ratio: r, price: upMove ? hi - (hi - lo) * r : lo + (hi - lo) * r }));
+  return { hi, lo, upMove, levels };
 }
 
 const sig = (name, value, signal, note, weight = 1) => ({ name, value, signal, note, weight });
@@ -186,6 +256,32 @@ export function generateSignals(bars, I) {
   const vr = bars[i].v / I.volSma20[i];
   const dayDir = c > bars[p].c ? 1 : -1;
   out.push(sig('Volume vs 20D avg', `${vr.toFixed(2)}x`, vr > 1.5 ? dayDir : 0, vr > 1.5 ? `High-volume ${dayDir > 0 ? 'up' : 'down'} day` : 'Normal volume'));
+
+  // ---- advanced
+  const e50 = I.ema50[i], e200 = I.ema200[i];
+  if (isFinite(e200)) out.push(sig('EMA 50/200', f2(e50 - e200), e50 > e200 ? 1 : -1, e50 > e200 ? 'Bull market structure' : 'Bear market structure', 1.3));
+  const top = Math.max(I.spanA[i], I.spanB[i]), bot = Math.min(I.spanA[i], I.spanB[i]);
+  if (isFinite(top)) {
+    const s = c > top && I.tenkan[i] > I.kijun[i] ? 1 : c < bot && I.tenkan[i] < I.kijun[i] ? -1 : 0;
+    out.push(sig('Ichimoku cloud', c > top ? 'above' : c < bot ? 'below' : 'inside', s, (c > top ? 'Price above cloud' : c < bot ? 'Price below cloud' : 'Price inside cloud (no trend)') + `, Tenkan ${I.tenkan[i] > I.kijun[i] ? '>' : '<'} Kijun`, 1.3));
+  }
+  out.push(sig('Parabolic SAR', f2(I.psar[i]), c > I.psar[i] ? 1 : -1, c > I.psar[i] ? 'SAR below price — uptrend' : 'SAR above price — downtrend'));
+  if (isFinite(I.aroonUp[i])) {
+    const au = I.aroonUp[i], ad = I.aroonDn[i];
+    out.push(sig('Aroon (25)', `${au.toFixed(0)}/${ad.toFixed(0)}`, au > 70 && au > ad ? 1 : ad > 70 && ad > au ? -1 : 0, au > ad ? 'Recent highs dominate' : 'Recent lows dominate'));
+  }
+  out.push(sig('ROC (12)', `${I.roc[i].toFixed(1)}%`, I.roc[i] > 2 ? 1 : I.roc[i] < -2 ? -1 : 0, I.roc[i] > 0 ? 'Positive 12-day momentum' : 'Negative 12-day momentum'));
+  const wr = I.willr[i];
+  out.push(sig('Williams %R (14)', wr.toFixed(0), wr > -20 ? -1 : wr < -80 ? 1 : 0, wr > -20 ? 'Overbought' : wr < -80 ? 'Oversold' : 'Neutral'));
+  out.push(sig('Keltner channel', c > I.kcUp[i] ? 'above' : c < I.kcLow[i] ? 'below' : 'inside', c > I.kcUp[i] ? 1 : c < I.kcLow[i] ? -1 : 0, c > I.kcUp[i] ? 'Strong breakout above channel' : c < I.kcLow[i] ? 'Breakdown below channel' : 'Inside channel'));
+  const dU = I.dcUp[i - 1], dL = I.dcLow[i - 1];
+  out.push(sig('Donchian (20) breakout', `${f2(dL)}–${f2(dU)}`, c > dU ? 1 : c < dL ? -1 : 0, c > dU ? 'New 20-day high' : c < dL ? 'New 20-day low' : 'No breakout'));
+  const cmf = I.cmf[i];
+  out.push(sig('Chaikin Money Flow', cmf.toFixed(2), cmf > 0.05 ? 1 : cmf < -0.05 ? -1 : 0, cmf > 0.05 ? 'Buying pressure' : cmf < -0.05 ? 'Selling pressure' : 'Balanced'));
+  const vw = I.vwap20[i];
+  if (isFinite(vw)) out.push(sig('VWAP (20-day)', f2(vw), c > vw ? 1 : -1, c > vw ? 'Price above volume-weighted average' : 'Price below volume-weighted average'));
+  const ha = I.haBull.slice(i - 2, i + 1);
+  out.push(sig('Heikin-Ashi (3 bars)', ha.map((x) => (x ? '▲' : '▼')).join(''), ha.every(Boolean) ? 1 : ha.every((x) => !x) ? -1 : 0, ha.every(Boolean) ? 'Smooth uptrend' : ha.every((x) => !x) ? 'Smooth downtrend' : 'Mixed'));
 
   const tw = out.reduce((s, o) => s + o.weight, 0);
   const score = (100 * out.reduce((s, o) => s + o.signal * o.weight, 0)) / tw;

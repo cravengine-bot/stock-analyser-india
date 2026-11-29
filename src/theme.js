@@ -4,6 +4,6 @@ export const C = {
 };
 export const fmt = (v, d = 2) => (isFinite(v) ? v.toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d }) : '—');
 export const inr = (v, d = 2) => `₹${fmt(v, d)}`;
-export const signed = (v, d = 2, suffix = '%') => (isFinite(v) ? `${v > 0 ? '+' : ''}${v.toFixed(d)}${suffix}` : '—');
+export const signed = (v, d = 2, suffix = '%') => { if (!isFinite(v)) return '—'; const r = Math.abs(v) < 0.5 * 10 ** -d ? 0 : v; return `${r > 0 ? '+' : ''}${r.toFixed(d)}${suffix}`; };
 export const tone = (v) => (v > 0 ? C.green : v < 0 ? C.red : C.muted);
 export const dayName = (iso) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });

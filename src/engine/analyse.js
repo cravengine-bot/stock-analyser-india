@@ -1,5 +1,8 @@
 import { fetchDaily, fetchIntraday, fetchSummary, googleNews, marketState, splitSession } from './data';
-import { addIndicators, candlePatterns, generateSignals, supportResistance } from './indicators';
+import { globalAnalysis } from './global';
+import { addIndicators, candlePatterns, fibonacci, generateSignals, intradayVWAP, supportResistance } from './indicators';
+import { exitSignals, intradayPlan, swingPlan } from './levels';
+import { loadPriceData } from './sources';
 import { predictRange } from './range';
 import { analyseNews, marketMood } from './sentiment';
 
@@ -78,9 +81,9 @@ function riskReturn(bars, nifty) {
 }
 
 export async function analyse(symbol, onStep = () => {}) {
-  onStep('Downloading prices…');
-  const [{ bars, meta }, niftyRes, vixRes] = await Promise.all([
-    fetchDaily(symbol, '3y'),
+  onStep('Fetching prices from NSE, BSE & Yahoo…');
+  const [{ bars, meta, price, check }, niftyRes, vixRes] = await Promise.all([
+    loadPriceData(symbol),
     fetchDaily('^NSEI', '3y').catch(() => null),
     fetchDaily('^INDIAVIX', '3mo').catch(() => null),
   ]);
@@ -96,6 +99,12 @@ export async function analyse(symbol, onStep = () => {}) {
   const { signals, score: techScore } = generateSignals(completed, Ic);
   const sr = supportResistance(bars, I.atr[I.atr.length - 1]);
   const patterns = candlePatterns(completed);
+  const fib = fibonacci(bars);
+  const vwapLine = intraday.length ? intradayVWAP(intraday) : [];
+
+  onStep('Checking global markets…');
+  const nseLast = completed[completed.length - 1].date;
+  const glob = await globalAnalysis(bars, info.sector, nseLast).catch(() => null);
 
   onStep('Forecasting the day’s range…');
   let mktRet = null;
@@ -103,11 +112,11 @@ export async function analyse(symbol, onStep = () => {}) {
     const nm = Object.fromEntries(nifty.map((b) => [b.date, b.c]));
     mktRet = completed.map((b, i) => {
       const cur = nm[b.date], prev = i > 0 ? nm[completed[i - 1].date] : null;
-      const v = cur && prev ? Math.log(cur / prev) : 0;
-      return v;
+      return cur && prev ? Math.log(cur / prev) : 0;
     });
   }
-  const range = predictRange(completed, Ic, live, mktRet, target);
+  const gapHint = glob?.cue && glob.cue.r2Test > 0.02 ? glob.cue.gapPct / 100 : 0;
+  const range = predictRange(completed, Ic, live, mktRet, target, gapHint);
 
   onStep('Reading the news…');
   const name = info.longName || meta.longName || meta.shortName || symbol.split('.')[0];
@@ -117,17 +126,25 @@ export async function analyse(symbol, onStep = () => {}) {
   const byDate = Object.fromEntries(bars.map((b) => [b.date, b.c]));
   const mood = marketMood(nifty, vixRes?.bars, byDate);
 
-  const price = meta.regularMarketPrice ?? bars[bars.length - 1].c;
   const fund = fundamentals(info, price);
   const risk = riskReturn(bars, nifty);
-  const newsScore = news.score * 100 * Math.min(news.articles.length, 10) / 10;
-  const combined = Math.max(-100, Math.min(100, 0.45 * techScore + 0.25 * newsScore + 0.1 * (mood.score || 0) * 100 + 0.2 * fund.score));
-  const prevClose = bars[bars.length - 2].c;
+  const newsScore = (news.score * 100 * Math.min(news.articles.length, 10)) / 10;
+  const globalScore = glob?.cue ? Math.max(-100, Math.min(100, (glob.cue.gapPct / Math.max(glob.cue.avgAbsGapPct, 0.1)) * 50)) : 0;
+  const combined = Math.max(-100, Math.min(100, 0.4 * techScore + 0.2 * newsScore + 0.1 * (mood.score || 0) * 100 + 0.1 * globalScore + 0.2 * fund.score));
+  const prevClose = completed[completed.length - (live ? 1 : 2)].c;
+  const atrNow = I.atr[I.atr.length - 1];
+
+  const plans = {
+    intraday: intradayPlan({ range, atr: atrNow, bias: combined, price, vwap: vwapLine[vwapLine.length - 1] }),
+    swing: swingPlan({ bars, I, support: sr.support, resistance: sr.resistance, atr: atrNow, techScore }),
+    exits: exitSignals(completed, Ic, range),
+  };
 
   return {
     symbol, name, exchange: symbol.endsWith('.BO') ? 'BSE' : 'NSE', sector: info.sector, summary: info.longBusinessSummary,
-    marketState: marketState(), asOf: new Date(), price, changePct: (price / (live ? completed[completed.length - 1].c : prevClose) - 1) * 100,
-    bars, I, intraday, signals, techScore, techLabel: biasLabel(techScore), ...sr, patterns, range,
-    news, newsScore, mood, fund, risk, combined, combinedLabel: biasLabel(combined),
+    marketState: marketState(), asOf: new Date(), price, changePct: (price / prevClose - 1) * 100, prevClose,
+    bars, I, intraday, vwapLine, signals, techScore, techLabel: biasLabel(techScore), ...sr, patterns, fib, range, plans,
+    news, newsScore, mood, fund, risk, global: glob, globalScore, check,
+    combined, combinedLabel: biasLabel(combined),
   };
 }
