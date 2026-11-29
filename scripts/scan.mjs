@@ -26,11 +26,15 @@ const r2 = (x) => (x == null || !isFinite(x) ? null : Math.round(x * 100) / 100)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
+let errCount = 0;
 async function pool(items, n, fn) {
   const out = new Array(items.length);
   let k = 0;
   await Promise.all(Array.from({ length: n }, async () => {
-    while (k < items.length) { const i = k++; try { out[i] = await fn(items[i], i); } catch (e) { out[i] = { error: e.message }; } }
+    while (k < items.length) {
+      const i = k++;
+      try { out[i] = await fn(items[i], i); } catch (e) { out[i] = { error: e.message }; if (errCount++ < 8) log('!', String(items[i]).slice(0, 30), e.message); }
+    }
   }));
   return out;
 }
