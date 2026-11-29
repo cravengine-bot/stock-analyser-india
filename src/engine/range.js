@@ -2,6 +2,7 @@
 //  1. Adaptive ATR      2. EWMA volatility (RiskMetrics)   3. Classic pivot S1/R1
 //  4. Camarilla L3/H3   5. ML: ridge regression trained on this stock's own history
 import { pivots } from './indicators';
+import { LSTM, MLP, train } from './nn';
 
 const median = (a) => {
   const s = a.filter(isFinite).sort((x, y) => x - y);
@@ -112,7 +113,55 @@ function trainML(bars, I, mktRet, useGap) {
   };
 }
 
-export function predictRange(completed, I, live, mktRet, targetDate, gapHint = 0) {
+
+// Neural networks (ANN + LSTM) vs ridge vs naive, all evaluated on the SAME unseen test days.
+// Targets are scaled by ATR% so one network works across price levels.
+function trainNeural(bars, I, mktRet, useGap, liveRow, { lstm = true } = {}) {
+  const rows = [], Y = [], atrp = [], naiveU = [], naiveD = [];
+  for (let i = 25; i < bars.length; i++) {
+    const pc = bars[i - 1].c, o = bars[i].o, base = useGap ? o : pc;
+    rows.push(featureRow(bars, I, mktRet, i, useGap ? o / pc - 1 : undefined));
+    const a = I.atr[i - 1] / pc;
+    atrp.push(a);
+    Y.push([(bars[i].h / base - 1) / a, (1 - bars[i].l / base) / a]);
+    naiveU.push(bars[i - 1].h / bars[i - 2].c - 1); naiveD.push(1 - bars[i - 1].l / bars[i - 2].c);
+  }
+  const keep = Math.min(rows.length, 560), off = rows.length - keep;
+  const R = rows.slice(off), T = Y.slice(off), A = atrp.slice(off);
+  const split = Math.floor(keep * 0.85);
+  const d = R[0].length;
+  const mu = new Array(d).fill(0), sd = new Array(d).fill(0);
+  for (let k = 0; k < split; k++) R[k].forEach((v, j) => (mu[j] += v / split));
+  for (let k = 0; k < split; k++) R[k].forEach((v, j) => (sd[j] += (v - mu[j]) ** 2 / split));
+  for (let j = 0; j < d; j++) sd[j] = Math.sqrt(sd[j]) || 1;
+  const z = (r) => Float64Array.from(r.map((v, j) => Math.max(-6, Math.min(6, (v - mu[j]) / sd[j]))));
+  const Z = R.map(z), zl = z(liveRow);
+  const test = (pred) => { // pred(k) -> [upRatio, dnRatio]; returns MAE in %
+    let eu = 0, ed = 0;
+    for (let k = split; k < keep; k++) { const p = pred(k); eu += Math.abs((p[0] - T[k][0]) * A[k]); ed += Math.abs((p[1] - T[k][1]) * A[k]); }
+    const m = keep - split; return { maeUp: (eu / m) * 100, maeDn: (ed / m) * 100 };
+  };
+  const out = { testDays: keep - split, models: {} };
+  out.models['Naive (yesterday)'] = (() => { let eu = 0, ed = 0; for (let k = split; k < keep; k++) { eu += Math.abs(naiveU[off + k] - T[k][0] * A[k]); ed += Math.abs(naiveD[off + k] - T[k][1] * A[k]); } const m = keep - split; return { maeUp: (eu / m) * 100, maeDn: (ed / m) * 100 }; })();
+  const fu = ridgeFit(Z.slice(0, split).map((x) => Array.from(x)), T.slice(0, split).map((t) => t[0]));
+  const fd = ridgeFit(Z.slice(0, split).map((x) => Array.from(x)), T.slice(0, split).map((t) => t[1]));
+  out.models['Ridge regression'] = test((k) => [fu(Array.from(Z[k])), fd(Array.from(Z[k]))]);
+  const mlp = new MLP(d, [16, 8], 2, 7);
+  const trM = train(mlp, Z.slice(0, split), T.slice(0, split), { epochs: 60, lr: 0.003, patience: 8 });
+  out.models['ANN (MLP 16-8)'] = { ...test((k) => mlp.predict(Z[k])), epochs: trM.epochs, pred: mlp.predict(zl) };
+  if (lstm) {
+    const SEQ = 8;
+    const seqAt = (k) => Z.slice(k - SEQ + 1, k + 1);
+    const idx = []; for (let k = SEQ - 1; k < split; k++) idx.push(k);
+    const net = new LSTM(d, 8, 2, 11);
+    const trL = train(net, idx.map(seqAt), idx.map((k) => T[k]), { epochs: 20, lr: 0.004, patience: 5 });
+    out.models['LSTM (8 units, 8-day memory)'] = { ...test((k) => net.predict(seqAt(k))), epochs: trL.epochs, pred: net.predict([...Z.slice(keep - SEQ + 1), zl]) };
+  }
+  out.liveAtrPct = I.atr[bars.length - 1] / bars[bars.length - 1].c;
+  return out;
+}
+
+export function predictRange(completed, I, live, mktRet, targetDate, gapHint = 0, { neural = true, lstm = true } = {}) {
   const n = completed.length, last = completed[n - 1];
   const prevClose = last.c;
   const hasOpen = !!live && isFinite(live.o);
@@ -159,7 +208,30 @@ export function predictRange(completed, I, live, mktRet, targetDate, gapHint = 0
     ml = { error: e.message };
   }
 
+  // 6. Neural networks — the better of ANN / LSTM joins the blend if it beats ridge on unseen days
+  let neuralInfo = null, nnKey = null;
+  if (neural) {
+    try {
+      const liveRow = featureRow([...completed, { o: hasOpen ? live.o : prevClose, h: 0, l: 0, c: 0 }], I, mktRet, n, gap);
+      neuralInfo = trainNeural(completed, I, mktRet, hasOpen, liveRow, { lstm });
+      const cand = Object.entries(neuralInfo.models).filter(([, m]) => m.pred);
+      cand.sort((a, b) => a[1].maeUp + a[1].maeDn - (b[1].maeUp + b[1].maeDn));
+      if (cand.length) {
+        const [name, m] = cand[0];
+        const a = neuralInfo.liveAtrPct;
+        nnKey = `Neural net: ${name.split(' (')[0]}`;
+        est[nnKey] = [anchor * (1 - Math.max(0, m.pred[1]) * a), anchor * (1 + Math.max(0, m.pred[0]) * a)];
+        const ridge = neuralInfo.models['Ridge regression'];
+        neuralInfo.chosen = name;
+        neuralInfo.beatsRidge = m.maeUp + m.maeDn < ridge.maeUp + ridge.maeDn;
+      }
+    } catch (e) {
+      neuralInfo = { error: e.message };
+    }
+  }
+
   const weights = { 'ML (ridge regression)': 0.35, 'Adaptive ATR': 0.25, 'EWMA volatility': 0.2, 'Classic pivot S1/R1': hasOpen ? 0.05 : 0.1, 'Camarilla L3/H3': hasOpen ? 0.05 : 0.1 };
+  if (nnKey) { weights[nnKey] = neuralInfo.beatsRidge ? 0.25 : 0.08; if (neuralInfo.beatsRidge) weights['ML (ridge regression)'] = 0.2; }
   const keys = Object.keys(est);
   const wt = keys.reduce((s, k) => s + weights[k], 0);
   let low = keys.reduce((s, k) => s + est[k][0] * weights[k], 0) / wt;
@@ -177,6 +249,6 @@ export function predictRange(completed, I, live, mktRet, targetDate, gapHint = 0
   return {
     targetDate, anchor, anchorType: hasOpen ? "today's open" : cueGap ? 'previous close + global cue' : 'previous close', prevClose, cueGapPct: cueGap * 100,
     gapPct: hasOpen ? gap * 100 : null, low, high, wideLow, wideHigh,
-    estimates: est, weights, pivots: pv, sigmaPct: sigma * 100, atr: I.atr[n - 1], ml, realized,
+    estimates: est, weights, pivots: pv, neural: neuralInfo, sigmaPct: sigma * 100, atr: I.atr[n - 1], ml, realized,
   };
 }

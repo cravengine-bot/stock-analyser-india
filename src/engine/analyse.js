@@ -1,10 +1,13 @@
 import { fetchDaily, fetchIntraday, fetchSummary, googleNews, marketState, splitSession } from './data';
 import { globalAnalysis } from './global';
 import { addIndicators, candlePatterns, fibonacci, generateSignals, intradayVWAP, supportResistance } from './indicators';
-import { exitSignals, intradayPlan, swingPlan } from './levels';
+import { COMMODITIES, isCommodity, loadCommodity } from './commodities';
+import { SECTOR_INDEX } from './global';
+import { exitSignals } from './levels';
 import { loadPriceData } from './sources';
 import { predictRange } from './range';
-import { analyseNews, marketMood } from './sentiment';
+import { analyseNews, detectCatalysts, marketMood } from './sentiment';
+import { backtestIntraday, backtestSwing, intradayPlanFrom, intradayScore, prepareSwingContext, swingPlanFrom, swingScore, tf15From5m } from './strategy';
 
 export const biasLabel = (s) => (s >= 40 ? 'Strongly bullish' : s >= 15 ? 'Bullish' : s > -15 ? 'Neutral' : s > -40 ? 'Bearish' : 'Strongly bearish');
 
@@ -80,33 +83,44 @@ function riskReturn(bars, nifty) {
   return out;
 }
 
-export async function analyse(symbol, onStep = () => {}) {
-  onStep('Fetching prices from NSE, BSE & Yahoo…');
-  const [{ bars, meta, price, check }, niftyRes, vixRes] = await Promise.all([
-    loadPriceData(symbol),
+const sliceI = (I, n) => Object.fromEntries(Object.entries(I).map(([k, a]) => [k, Array.isArray(a) ? a.slice(0, n) : a]));
+
+export async function analyse(symbol, onStep = () => {}, opts = {}) {
+  const commodity = isCommodity(symbol);
+  onStep(commodity ? 'Fetching commodity prices…' : 'Fetching prices from NSE, BSE & Yahoo…');
+  const [px, niftyRes, vixRes] = await Promise.all([
+    commodity ? loadCommodity(symbol) : loadPriceData(symbol),
     fetchDaily('^NSEI', '3y').catch(() => null),
     fetchDaily('^INDIAVIX', '3mo').catch(() => null),
   ]);
-  if (bars.length < 150) throw new Error(`Only ${bars.length} days of history — need at least 150.`);
+  const { bars, meta, price, check } = px;
+  if (bars.length < 260) throw new Error(`Only ${bars.length} days of history — need at least 260.`);
   const nifty = niftyRes?.bars || null;
   onStep('Fetching fundamentals & intraday…');
-  const [info, intraday] = await Promise.all([fetchSummary(symbol), fetchIntraday(symbol)]);
+  const [info, intraday] = await Promise.all([commodity ? Promise.resolve({}) : fetchSummary(symbol), fetchIntraday(symbol)]);
+  const sectorSym = SECTOR_INDEX[info.sector]?.[0];
+  const sectorBars = sectorSym ? (await fetchDaily(sectorSym, '1y').catch(() => null))?.bars : null;
 
   onStep('Running technical analysis…');
   const I = addIndicators(bars);
   const { completed, live, target } = splitSession(bars);
-  const Ic = live ? Object.fromEntries(Object.entries(I).map(([k, a]) => [k, a.slice(0, -1)])) : I;
+  const nC = completed.length;
+  const Ic = live ? sliceI(I, nC) : I;
   const { signals, score: techScore } = generateSignals(completed, Ic);
   const sr = supportResistance(bars, I.atr[I.atr.length - 1]);
   const patterns = candlePatterns(completed);
   const fib = fibonacci(bars);
   const vwapLine = intraday.length ? intradayVWAP(intraday) : [];
+  const tf15 = commodity ? null : tf15From5m(intraday);
 
-  onStep('Checking global markets…');
-  const nseLast = completed[completed.length - 1].date;
-  const glob = await globalAnalysis(bars, info.sector, nseLast).catch(() => null);
+  let glob = null;
+  if (!commodity) {
+    onStep('Checking global markets…');
+    glob = await globalAnalysis(bars, info.sector, completed[nC - 1].date).catch(() => null);
+  }
 
-  onStep('Forecasting the day’s range…');
+  onStep('Training neural networks (ANN + LSTM)…');
+  await new Promise((r) => setTimeout(r, 30)); // let the progress message render
   let mktRet = null;
   if (nifty) {
     const nm = Object.fromEntries(nifty.map((b) => [b.date, b.c]));
@@ -116,13 +130,15 @@ export async function analyse(symbol, onStep = () => {}) {
     });
   }
   const gapHint = glob?.cue && glob.cue.r2Test > 0.02 ? glob.cue.gapPct / 100 : 0;
-  const range = predictRange(completed, Ic, live, mktRet, target, gapHint);
+  const range = predictRange(completed, Ic, live, mktRet, target, gapHint, { neural: opts.neural !== false, lstm: opts.lstm !== false });
 
   onStep('Reading the news…');
   const name = info.longName || meta.longName || meta.shortName || symbol.split('.')[0];
-  const clean = name.replace(/\b(Limited|Ltd\.?)\b/gi, '').trim();
-  const [n1, n2] = await Promise.all([googleNews(`"${clean}" stock`), googleNews(`${symbol.split('.')[0]} share price`)]);
+  const clean = name.replace(/\b(Limited|Ltd\.?)\b/gi, '').replace(/\(.*\)/, '').trim();
+  const queries = commodity ? [COMMODITIES[symbol].news, `${COMMODITIES[symbol].name} MCX`] : [`"${clean}" stock`, `${symbol.split('.')[0]} share price`];
+  const [n1, n2] = await Promise.all(queries.map((q) => googleNews(q)));
   const news = analyseNews([...n1, ...n2]);
+  const catalysts = detectCatalysts(news.articles);
   const byDate = Object.fromEntries(bars.map((b) => [b.date, b.c]));
   const mood = marketMood(nifty, vixRes?.bars, byDate);
 
@@ -131,20 +147,42 @@ export async function analyse(symbol, onStep = () => {}) {
   const newsScore = (news.score * 100 * Math.min(news.articles.length, 10)) / 10;
   const globalScore = glob?.cue ? Math.max(-100, Math.min(100, (glob.cue.gapPct / Math.max(glob.cue.avgAbsGapPct, 0.1)) * 50)) : 0;
   const combined = Math.max(-100, Math.min(100, 0.4 * techScore + 0.2 * newsScore + 0.1 * (mood.score || 0) * 100 + 0.1 * globalScore + 0.2 * fund.score));
-  const prevClose = completed[completed.length - (live ? 1 : 2)].c;
-  const atrNow = I.atr[I.atr.length - 1];
+  const prevClose = completed[nC - (live ? 1 : 2)].c;
+  const atrNow = Ic.atr[nC - 1];
 
-  const plans = {
-    intraday: intradayPlan({ range, atr: atrNow, bias: combined, price, vwap: vwapLine[vwapLine.length - 1] }),
-    swing: swingPlan({ bars, I, support: sr.support, resistance: sr.resistance, atr: atrNow, techScore }),
-    exits: exitSignals(completed, Ic, range),
-  };
+  onStep('Building intraday & swing plans, backtesting…');
+  // Intraday = pure technicals (daily + 15-min + live opening range when the market is open)
+  const todayIst = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+  const liveInfo = live && tf15 && tf15.date === todayIst ? { open: tf15.open, orbHigh: tf15.orbHigh, orbLow: tf15.orbLow, price } : live ? { open: live.o } : null;
+  const tf15Prev = tf15 && tf15.date !== todayIst ? tf15 : null;
+  const iSc = intradayScore(completed, Ic, nC - 1, { tf15: tf15Prev, live: liveInfo });
+  const intradayPlan = intradayPlanFrom(iSc, range, atrNow, price);
+  // Swing = technical + sentiment
+  const ctx = prepareSwingContext(completed, nifty);
+  let sectorRs = null;
+  if (sectorBars && sectorBars.length > 70) {
+    const sb = Object.fromEntries(sectorBars.map((b) => [b.date, b.c]));
+    const d0 = completed[nC - 64]?.date, d1 = completed[nC - 1].date;
+    if (sb[d0] && sb[d1]) sectorRs = completed[nC - 1].c / completed[nC - 64].c / (sb[d1] / sb[d0]) - 1;
+  }
+  let earningsSoon = null;
+  const now = Date.now() / 1000;
+  const ed = (info.earningsDate || []).find((t) => t > now - 86400 && t < now + 15 * 86400);
+  if (ed) earningsSoon = new Date(ed * 1000).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  const sSc = swingScore(completed, Ic, nC - 1, {
+    ...ctx, sectorRs, news: news.articles.length ? Math.max(-1, Math.min(1, news.score * 2 + catalysts.score * 0.5)) : null,
+    global: glob?.cue ? globalScore / 100 : null, fund: commodity || !fund.table.length ? null : fund.score / 100, earningsSoon,
+  });
+  const swingPlan = swingPlanFrom(sSc, completed, Ic, nC - 1, sr);
+  const backtest = { intraday: backtestIntraday(completed, Ic), swing: backtestSwing(completed, Ic, ctx) };
+  const plans = { intraday: intradayPlan, swing: swingPlan, exits: exitSignals(completed, Ic, range) };
 
   return {
-    symbol, name, exchange: symbol.endsWith('.BO') ? 'BSE' : 'NSE', sector: info.sector, summary: info.longBusinessSummary,
+    symbol, name: commodity ? `${COMMODITIES[symbol].name} (${COMMODITIES[symbol].unit})` : name, commodity,
+    exchange: commodity ? 'Commodity' : symbol.endsWith('.BO') ? 'BSE' : 'NSE', sector: commodity ? 'Commodity' : info.sector, summary: info.longBusinessSummary,
     marketState: marketState(), asOf: new Date(), price, changePct: (price / prevClose - 1) * 100, prevClose,
-    bars, I, intraday, vwapLine, signals, techScore, techLabel: biasLabel(techScore), ...sr, patterns, fib, range, plans,
-    news, newsScore, mood, fund, risk, global: glob, globalScore, check,
+    bars, I, intraday, vwapLine, tf15, signals, techScore, techLabel: biasLabel(techScore), ...sr, patterns, fib, range, plans, backtest,
+    news, newsScore, catalysts, mood, fund, risk, global: glob, globalScore, check, earningsSoon, sectorRs,
     combined, combinedLabel: biasLabel(combined),
   };
 }

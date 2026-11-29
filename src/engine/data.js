@@ -49,7 +49,7 @@ export async function fetchIntraday(symbol) {
 // Fundamentals need Yahoo's cookie + crumb. The native networking layer keeps the cookie for us.
 let crumb = null;
 export async function fetchSummary(symbol) {
-  const modules = 'price,summaryDetail,defaultKeyStatistics,financialData,assetProfile';
+  const modules = 'price,summaryDetail,defaultKeyStatistics,financialData,assetProfile,calendarEvents';
   const tryFetch = async () => {
     const j = await getJSON(`https://query2.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(symbol)}?modules=${modules}&crumb=${encodeURIComponent(crumb || '')}`);
     const r = j.quoteSummary?.result?.[0];
@@ -62,6 +62,8 @@ export async function fetchSummary(symbol) {
         else if (typeof v === 'string' || typeof v === 'number') flat[k] = v;
       }
     }
+    const ed = r.calendarEvents?.earnings?.earningsDate;
+    if (Array.isArray(ed) && ed.length) flat.earningsDate = ed.map((x) => x.raw).filter(Boolean);
     return flat;
   };
   try {

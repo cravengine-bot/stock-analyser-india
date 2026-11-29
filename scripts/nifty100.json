@@ -1,0 +1,31 @@
+{
+  "_note": "Nifty 100 constituents with Yahoo-style sectors. NSE reshuffles the index twice a year (March/September) — edit this list when it changes. Symbols that fail to load are skipped.",
+  "stocks": {
+    "ADANIENT": "Industrials", "ADANIPORTS": "Industrials", "APOLLOHOSP": "Healthcare", "ASIANPAINT": "Basic Materials",
+    "AXISBANK": "Financial Services", "BAJAJ-AUTO": "Consumer Cyclical", "BAJFINANCE": "Financial Services", "BAJAJFINSV": "Financial Services",
+    "BEL": "Industrials", "BHARTIARTL": "Communication Services", "CIPLA": "Healthcare", "COALINDIA": "Energy",
+    "DRREDDY": "Healthcare", "EICHERMOT": "Consumer Cyclical", "ETERNAL": "Consumer Cyclical", "GRASIM": "Basic Materials",
+    "HCLTECH": "Technology", "HDFCBANK": "Financial Services", "HDFCLIFE": "Financial Services", "HINDALCO": "Basic Materials",
+    "HINDUNILVR": "Consumer Defensive", "ICICIBANK": "Financial Services", "INDIGO": "Industrials", "INFY": "Technology",
+    "ITC": "Consumer Defensive", "JIOFIN": "Financial Services", "JSWSTEEL": "Basic Materials", "KOTAKBANK": "Financial Services",
+    "LT": "Industrials", "M&M": "Consumer Cyclical", "MARUTI": "Consumer Cyclical", "MAXHEALTH": "Healthcare",
+    "NESTLEIND": "Consumer Defensive", "NTPC": "Utilities", "ONGC": "Energy", "POWERGRID": "Utilities",
+    "RELIANCE": "Energy", "SBILIFE": "Financial Services", "SBIN": "Financial Services", "SHRIRAMFIN": "Financial Services",
+    "SUNPHARMA": "Healthcare", "TATACONSUM": "Consumer Defensive", "TMPV": "Consumer Cyclical", "TATASTEEL": "Basic Materials",
+    "TCS": "Technology", "TECHM": "Technology", "TITAN": "Consumer Cyclical", "TRENT": "Consumer Cyclical",
+    "ULTRACEMCO": "Basic Materials", "WIPRO": "Technology",
+    "ABB": "Industrials", "ADANIENSOL": "Utilities", "ADANIGREEN": "Utilities", "ADANIPOWER": "Utilities",
+    "AMBUJACEM": "Basic Materials", "BAJAJHLDNG": "Financial Services", "BANKBARODA": "Financial Services", "BPCL": "Energy",
+    "BOSCHLTD": "Consumer Cyclical", "BRITANNIA": "Consumer Defensive", "CANBK": "Financial Services", "CGPOWER": "Industrials",
+    "CHOLAFIN": "Financial Services", "DABUR": "Consumer Defensive", "DIVISLAB": "Healthcare", "DLF": "Real Estate",
+    "DMART": "Consumer Defensive", "GAIL": "Utilities", "GODREJCP": "Consumer Defensive", "HAL": "Industrials",
+    "HAVELLS": "Industrials", "HINDZINC": "Basic Materials", "HYUNDAI": "Consumer Cyclical", "ICICIGI": "Financial Services",
+    "ICICIPRULI": "Financial Services", "INDHOTEL": "Consumer Cyclical", "IOC": "Energy", "IRFC": "Financial Services",
+    "JINDALSTEL": "Basic Materials", "JSWENERGY": "Utilities", "LICI": "Financial Services", "LODHA": "Real Estate",
+    "LTIM": "Technology", "MOTHERSON": "Consumer Cyclical", "NAUKRI": "Communication Services", "PFC": "Financial Services",
+    "PIDILITIND": "Basic Materials", "PNB": "Financial Services", "RECLTD": "Financial Services", "SHREECEM": "Basic Materials",
+    "SIEMENS": "Industrials", "SOLARINDS": "Basic Materials", "TATAPOWER": "Utilities", "TORNTPHARM": "Healthcare",
+    "TVSMOTOR": "Consumer Cyclical", "UNITDSPR": "Consumer Defensive", "VBL": "Consumer Defensive", "VEDL": "Basic Materials",
+    "ZYDUSLIFE": "Healthcare"
+  }
+}

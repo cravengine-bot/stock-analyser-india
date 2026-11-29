@@ -28,7 +28,7 @@ export const MARKETS = [
 ];
 
 // Yahoo sector → NSE sector index
-const SECTOR_INDEX = {
+export const SECTOR_INDEX = {
   Technology: ['^CNXIT', 'Nifty IT'], 'Financial Services': ['^NSEBANK', 'Nifty Bank'], 'Consumer Cyclical': ['^CNXAUTO', 'Nifty Auto'],
   Healthcare: ['^CNXPHARMA', 'Nifty Pharma'], 'Consumer Defensive': ['^CNXFMCG', 'Nifty FMCG'], 'Basic Materials': ['^CNXMETAL', 'Nifty Metal'],
   Energy: ['^CNXENERGY', 'Nifty Energy'], Utilities: ['^CNXENERGY', 'Nifty Energy'], 'Real Estate': ['^CNXREALTY', 'Nifty Realty'],
@@ -105,12 +105,14 @@ function ridge(X, y, lambda = 2) {
   return { f, w, mu, sd };
 }
 
-export async function globalAnalysis(stockBars, sector, nseLastDate) {
+export async function globalAnalysis(stockBars, sector, nseLastDate, preloaded = null) {
   const list = [...MARKETS];
   const sec = SECTOR_INDEX[sector];
   if (sec && !list.find((m) => m.sym === sec[0])) list.splice(2, 0, { sym: sec[0], name: sec[1], country: 'India', flag: '🇮🇳', align: 'same', group: 'India', sector: true });
 
-  const results = await Promise.allSettled(list.map((m) => fetchDaily(m.sym, '2y')));
+  const results = preloaded
+    ? list.map((m) => (preloaded[m.sym] ? { status: 'fulfilled', value: { bars: preloaded[m.sym] } } : { status: 'rejected' }))
+    : await Promise.allSettled(list.map((m) => fetchDaily(m.sym, '2y')));
   const data = {};
   const rows = [];
   list.forEach((m, k) => {

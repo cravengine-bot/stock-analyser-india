@@ -3,6 +3,34 @@
 Built with React Native / Expo. All the analysis runs **on the phone**: no server, no API key.
 
 
+
+## What's new in v3.0
+- **Morning "Top setups" home page.** A free GitHub job (`.github/workflows/morning-scan.yml` → `scripts/scan.mjs`) runs every weekday at about 8:35 AM IST. It scores all Nifty 100 stocks on:
+  - technical setup quality (38%)
+  - the stock's own backtested edge (15%)
+  - news sentiment and overnight catalysts such as results, order wins, upgrades and probes (15%)
+  - live pre-market global cues: US futures, Asian markets and last night's US/Europe close, weighted by each stock's beta (12%)
+  - sector strength (10%)
+  - Nifty trend (7%)
+  - unusual volume (3%)
+  
+  It publishes the best intraday longs and shorts plus swing setups to the `data` branch, and the app loads them instantly.
+- **Track record.** Every pick is checked the next day against real 5-minute candles: was it filled, did it hit the stop or Target 1 first, or was it squared off at 3:15. The home page shows the win rate and average R.
+- **Intraday plan = pure technicals:**
+  - 11–13 checks: EMA 21/50 trend, Supertrend, MACD momentum, RSI, close vs CPR, closing strength, volume, VWAP, ADX, Heikin-Ashi, the 15-min chart, and (live) open vs CPR and the 15-min opening-range breakout
+  - Setup quality 0–100; it says **NO TRADE** when signals disagree
+  - CPR-based entries, ATR-sized stops, reward:risk of at least 1.5
+- **Swing plan = technical + sentiment:**
+  - Technical: weekly trend, 50/200-day trend, Ichimoku, relative strength vs Nifty and vs its sector, accumulation, RSI, MACD, nearness to the 52-week high
+  - Sentiment: news, catalysts, global cues and fundamentals
+  - New entries pause when quarterly results are due
+- **Backtests** of both rule sets on every stock (about 2 years, no look-ahead, ambiguous days counted as losses).
+- **Neural networks:** an ANN (MLP 16-8) and an LSTM (8 units, 8-day memory), written from scratch and gradient-checked, trained on the phone for every analysis. They're compared with ridge regression and a naive forecast on unseen days, and the better network joins the expected high/low blend.
+- **Market dashboard** from NSE's official data: Nifty/Next 50/Midcap/Smallcap, breadth, India VIX, a sector heatmap and Nifty 100 movers.
+- **Commodities:** gold, silver, crude oil, natural gas and copper from international futures, converted to ₹ in MCX units, each with full intraday and swing analysis.
+
+**First-time setup of the morning scan:** it runs automatically on schedule. To run it now, go to GitHub → Actions → "Morning scan (top setups)" → Run workflow. The Nifty 100 list lives in `scripts/nifty100.json`; update it when NSE rebalances the index (March and September).
+
 ## What's new in v2.0
 - **Official NSE data:** prices now come from NSE's own market-data service (NSE MCP, launched 2026). It provides live quotes about 1–3 minutes behind and the official end-of-day bhavcopy. The last 6 months of daily candles are replaced with NSE's official OHLC, and Yahoo fills in the older history. The **Data** tab cross-checks NSE against BSE and Yahoo.
 - **Global tab:** shows how Nifty, Sensex, the stock's sector index and 17 world markets/macro factors (US, UK, Germany, France, Japan, Hong Kong, China, Korea, Taiwan, Singapore, Australia, crude, USD/INR, gold, US VIX) move this stock. For each it gives beta, correlation, what-if scenarios, an "overnight cue" model that predicts the opening gap, and a 3-month comparison chart.

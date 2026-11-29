@@ -91,3 +91,35 @@ export function marketMood(nifty, vix, stockByDate) {
   out.score = Math.max(-1, Math.min(1, score));
   return out;
 }
+
+// ---------------------------------------------------------------- catalysts
+// Event types that typically move a stock on the next session.
+const CATALYSTS = [
+  { type: 'Results', re: /\b(q[1-4]|quarter(ly)?|results?|earnings|net profit|pat|revenue)\b/i, bias: 0 },
+  { type: 'Order / contract win', re: /\b(bags|wins|secures|bagged|won|order (worth|inflow|win)|contract (worth|from)|LoI|letter of intent)\b/i, bias: 1 },
+  { type: 'Broker upgrade', re: /\b(upgrade[sd]?|raises? target|target (price )?(raised|hiked)|initiates? coverage with (a )?buy|outperform|overweight)\b/i, bias: 1 },
+  { type: 'Broker downgrade', re: /\b(downgrade[sd]?|cuts? target|target (price )?(cut|lowered)|underperform|underweight)\b/i, bias: -1 },
+  { type: 'Buyback / dividend / bonus', re: /\b(buyback|buy-back|dividend|bonus issue|stock split)\b/i, bias: 1 },
+  { type: 'Approval / launch', re: /\b(approv(al|es|ed)|USFDA nod|launch(es|ed)?|clearance)\b/i, bias: 1 },
+  { type: 'Deal / stake', re: /\b(acquir(e|es|ed|ition)|merger|stake (sale|buy)|block deal|bulk deal|QIP|fund ?rais)/i, bias: 0 },
+  { type: 'Regulatory / legal risk', re: /\b(probe|raid|penalty|fined|SEBI (order|notice)|show[- ]cause|fraud|lawsuit|ban(ned)?|ED |CBI|tax demand)\b/i, bias: -1 },
+  { type: 'Management change', re: /\b(resigns?|steps down|quits|appoint(s|ed)? (new )?(CEO|MD|CFO))\b/i, bias: -0.5 },
+  { type: 'Promoter pledge / sale', re: /\b(pledge|promoter(s)? (sell|sold|offload))/i, bias: -1 },
+];
+
+/** Catalysts in the last `hours` hours, signed by the headline's own sentiment where the type is neutral */
+export function detectCatalysts(articles, hours = 36) {
+  const now = Date.now(), out = [];
+  for (const a of articles) {
+    if (a.time && now - a.time > hours * 3600e3) continue;
+    for (const c of CATALYSTS) {
+      if (c.re.test(a.title)) {
+        const dir = c.bias !== 0 ? Math.sign(c.bias) : Math.sign(Math.round(a.score * 3) / 3);
+        out.push({ type: c.type, dir, title: a.title, source: a.source, time: a.time });
+        break;
+      }
+    }
+  }
+  const net = out.reduce((s, c) => s + c.dir, 0);
+  return { list: out.slice(0, 8), net, score: Math.max(-1, Math.min(1, net / 2)) };
+}

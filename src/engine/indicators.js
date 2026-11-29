@@ -213,8 +213,8 @@ export function fibonacci(bars, lookback = 126) {
 const sig = (name, value, signal, note, weight = 1) => ({ name, value, signal, note, weight });
 const f2 = (x) => (isFinite(x) ? x.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : '—');
 
-export function generateSignals(bars, I) {
-  const i = bars.length - 1, p = i - 1;
+export function generateSignals(bars, I, at) {
+  const i = at ?? bars.length - 1, p = i - 1;
   const c = bars[i].c;
   const out = [];
   for (const n of [20, 50, 200]) {
@@ -248,7 +248,7 @@ export function generateSignals(bars, I) {
   const mfi = I.mfi[i];
   out.push(sig('MFI (14)', mfi.toFixed(1), mfi > 80 ? -1 : mfi < 20 ? 1 : 0, mfi > 80 ? 'Money flow overbought' : mfi < 20 ? 'Money flow oversold' : 'Neutral money flow'));
   const b = I.bbPctB[i];
-  const widths = I.bbWidth.slice(-120).filter(isFinite).sort((x, y) => x - y);
+  const widths = I.bbWidth.slice(Math.max(0, i - 119), i + 1).filter(isFinite).sort((x, y) => x - y);
   const squeeze = widths.length > 20 && I.bbWidth[i] < widths[Math.floor(widths.length * 0.15)];
   out.push(sig('Bollinger %B', b.toFixed(2), b > 1 ? -1 : b < 0 ? 1 : 0, (b > 1 ? 'Above upper band' : b < 0 ? 'Below lower band' : 'Inside bands') + (squeeze ? ' · squeeze' : '')));
   const obvS = I.obv[i] - I.obv[i - 20];

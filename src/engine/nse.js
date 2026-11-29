@@ -90,3 +90,21 @@ export async function nseHistory(symbol, chunks = 2) {
   for (const b of all) byDate[b.date] = b;
   return Object.values(byDate).sort((a, b) => (a.date < b.date ? -1 : 1));
 }
+
+/** Market dashboard data from NSE's official end-of-day service */
+export async function nseDashboard() {
+  const [mood, movers, snap] = await Promise.allSettled([
+    callTool(HIST, 'get_market_mood', { date: 'today' }),
+    callTool(HIST, 'get_index_movers', { date: 'today', period: '1D', n: 6, scope: 'equity' }),
+    callTool(HIST, 'get_index_snapshot', { date: 'today', filter: '' }),
+  ]);
+  const SECTORS = ['Nifty Bank', 'Nifty IT', 'Nifty Auto', 'Nifty Pharma', 'Nifty FMCG', 'Nifty Metal', 'Nifty Energy', 'Nifty Realty', 'Nifty PSU Bank', 'Nifty Financial Services', 'Nifty Media', 'Nifty Infrastructure', 'Nifty Oil & Gas', 'Nifty Healthcare Index', 'Nifty Consumer Durables', 'Nifty India Defence'];
+  const all = snap.status === 'fulfilled' ? snap.value.indices || [] : [];
+  const sectors = SECTORS.map((nm) => all.find((x) => x.indexName.toLowerCase() === nm.toLowerCase())).filter(Boolean)
+    .map((x) => ({ name: x.indexName.replace(/^Nifty /, ''), close: x.close, pct: x.pctChange, pe: x.pe }));
+  return {
+    mood: mood.status === 'fulfilled' ? mood.value : null,
+    movers: movers.status === 'fulfilled' ? movers.value : null,
+    sectors, date: all[0]?.date || mood.value?.date,
+  };
+}

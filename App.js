@@ -7,9 +7,11 @@ import { LineChart, RangeBars, ScoreBar } from './src/components/Charts';
 import { HBars, IntradayChart, MultiLineChart, ProCandleChart } from './src/components/ProCharts';
 import { analyse } from './src/engine/analyse';
 import { searchSymbols } from './src/engine/data';
+import { fetchMorningPicks } from './src/engine/daily';
+import { nseDashboard } from './src/engine/nse';
 import { C, dayName, fmt, inr, signed, tone } from './src/theme';
 
-const POPULAR = ['RELIANCE', 'TCS', 'HDFCBANK', 'INFY', 'ICICIBANK', 'SBIN', 'TATAMOTORS', 'ITC', 'BHARTIARTL', 'LT'];
+const POPULAR = ['RELIANCE', 'TCS', 'HDFCBANK', 'INFY', 'ICICIBANK', 'SBIN', 'ITC', 'BHARTIARTL', 'LT', 'AXISBANK'];
 const TABS = ['Overview', 'Levels', 'Chart', 'Indicators', 'Global', 'News', 'Fundamentals', 'Risk', 'Data'];
 const PERIODS = [['1M', 22], ['3M', 64], ['6M', 126], ['1Y', 250]];
 
@@ -96,16 +98,171 @@ function Main() {
   );
 }
 
-function Home({ recent, run, err }) {
+const heat = (v) => {
+  if (!isFinite(v)) return C.card2;
+  const a = Math.min(1, Math.abs(v) / 2.5);
+  return v >= 0 ? `rgba(34,197,94,${0.15 + 0.6 * a})` : `rgba(239,68,68,${0.15 + 0.6 * a})`;
+};
+const sideColor = (s) => (s === 'BUY' ? C.green : s === 'SELL' || s === 'AVOID' ? C.red : C.amber);
+const Badge = ({ text, color }) => (
+  <View style={{ backgroundColor: color, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 1 }}><Text style={{ color: '#0b1220', fontWeight: '800', fontSize: 11 }}>{text}</Text></View>
+);
+
+function PickCard({ p, run, swing }) {
+  const [open, setOpen] = useState(false);
   return (
-    <ScrollView contentContainerStyle={{ padding: 16 }}>
-      <Text style={styles.h1}>Indian Stock Analyser</Text>
-      <Text style={styles.muted}>Technical, sentiment and fundamental analysis with an expected low/high for the day.</Text>
+    <Pressable onPress={() => run(p.ysym)} onLongPress={() => setOpen(!open)} style={styles.pick}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Text style={{ color: C.text, fontWeight: '800', fontSize: 15 }}>{p.sym}</Text>
+        <Badge text={p.side} color={sideColor(p.side)} />
+        <Text style={[styles.small, { flex: 1 }]} numberOfLines={1}>{p.sector}</Text>
+        <Text style={{ color: C.blue, fontWeight: '800' }}>{Math.round(p.pickScore)}</Text>
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
+        <Text style={styles.kv}>Entry <Text style={{ color: '#60a5fa' }}>{fmt(p.entry)}</Text></Text>
+        <Text style={styles.kv}>Stop <Text style={{ color: '#f97316' }}>{fmt(p.stop)}</Text></Text>
+        <Text style={styles.kv}>T1 <Text style={{ color: '#a3e635' }}>{fmt(p.targets?.[0])}</Text></Text>
+        <Text style={styles.kv}>R:R <Text style={{ color: C.text }}>{p.rr?.toFixed(1)}</Text></Text>
+      </View>
+      <Text style={[styles.small, { marginTop: 4 }]} numberOfLines={open ? 6 : 2}>
+        {swing ? `Tech ${Math.round(p.tech)} · Sentiment ${Math.round(p.sentiment)} · ` : `Setup quality ${Math.round(p.quality)}/100 · `}
+        {p.backtest?.trades ? `Backtest: ${Math.round(p.backtest.winRate)}% wins, ${p.backtest.avgR > 0 ? '+' : ''}${p.backtest.avgR}R avg (${p.backtest.trades} trades)` : 'Backtest: too few trades'}
+        {p.preMarketPct != null ? ` · Pre-market cue ${signed(p.preMarketPct)}` : ''}
+      </Text>
+      {p.catalysts?.length > 0 && <Text style={[styles.small, { color: p.catalysts[0].dir > 0 ? C.green : p.catalysts[0].dir < 0 ? C.red : C.amber }]} numberOfLines={open ? 3 : 1}>⚡ {p.catalysts[0].type}: {p.catalysts[0].title}</Text>}
+      {open && p.why?.map((w, i) => <Text key={i} style={styles.small}>• {w}</Text>)}
+      {open && p.factors && <Text style={styles.small}>Factors: {Object.entries(p.factors).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${v}`).join(' · ')}</Text>}
+    </Pressable>
+  );
+}
+
+function Home({ recent, run, err }) {
+  const { width } = useWindowDimensions();
+  const [D, setD] = useState(null), [dErr, setDErr] = useState(null), [N, setN] = useState(null), [loading, setLoading] = useState(true);
+  const load = useCallback(async () => {
+    setLoading(true);
+    const [d, n] = await Promise.allSettled([fetchMorningPicks(), nseDashboard()]);
+    if (d.status === 'fulfilled') { setD(d.value); setDErr(null); } else setDErr(d.reason?.message || 'unavailable');
+    if (n.status === 'fulfilled') setN(n.value);
+    setLoading(false);
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  const M = D?.market, mood = N?.mood;
+  const sectors = N?.sectors?.length ? N.sectors : (M?.sectors || []).map((x) => ({ name: x.name.replace(/^Nifty /, ''), pct: x.d1 }));
+  const tileW = (width - 32 - 24 - 12) / 3;
+  const gen = D ? new Date(D.generatedAt) : null;
+  const fresh = D && D.session >= new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+  const pre = M?.preMarket || {};
+  const PRE = [['ES=F', 'US futures'], ['NQ=F', 'Nasdaq fut.'], ['^N225', 'Nikkei'], ['^KS11', 'KOSPI'], ['^HSI', 'Hang Seng'], ['BZ=F', 'Brent'], ['INR=X', 'USD/INR']];
+  return (
+    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.text} />}>
+      <Text style={styles.h1}>Today's market</Text>
+      <Text style={styles.muted}>{D ? `Setups for ${dayName(D.session)} · scanned ${gen.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}, ${gen.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : loading ? 'Loading today\'s setups…' : ''}</Text>
+      {D && !fresh && <Text style={[styles.small, { color: C.amber }]}>These are the latest available setups; today's scan runs around 8:40 AM on trading days.</Text>}
       {err && <Text style={styles.err}>{err}</Text>}
+      {dErr && <Card><Text style={styles.muted}>Morning setups unavailable: {dErr}</Text></Card>}
+
+      {(M || mood) && (
+        <Card title="Market mood">
+          {mood?.benchmarks && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
+              {Object.entries(mood.benchmarks).map(([k, v]) => (
+                <View key={k} style={styles.mini}><Text style={styles.small}>{k.replace('NIFTY ', 'Nifty ')}</Text><Text style={{ color: tone(v.change_pct), fontWeight: '700' }}>{signed(v.change_pct)}</Text></View>
+              ))}
+            </View>
+          )}
+          {M && <Row k="Nifty trend" v={M.regimeLabel} color={M.regime > 0 ? C.green : M.regime < 0 ? C.red : C.amber} />}
+          {mood?.stock_breadth && <Row k="Breadth (all NSE stocks)" v={`${mood.stock_breadth.up} up · ${mood.stock_breadth.down} down — ${mood.stock_breadth.reading}`} color={mood.stock_breadth.up_pct >= 60 ? C.green : mood.stock_breadth.up_pct <= 40 ? C.red : C.amber} />}
+          {(mood?.india_vix || M?.indiaVix) && <Row k="India VIX" v={`${(mood?.india_vix?.level ?? M.indiaVix).toFixed(2)}${mood?.india_vix?.vs_1w_ago ? ` · ${mood.india_vix.vs_1w_ago.direction} vs last week` : ''}`} />}
+          {mood?.date && <Text style={styles.small}>NSE official data for {mood.date}</Text>}
+        </Card>
+      )}
+
+      {M && (
+        <Card title="Pre-market global cues">
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {PRE.filter(([s]) => pre[s]).map(([s, l]) => (
+              <View key={s} style={[styles.mini, { backgroundColor: heat(s === 'INR=X' ? -pre[s].changePct * 3 : pre[s].changePct) }]}>
+                <Text style={styles.small}>{l}</Text><Text style={{ color: C.text, fontWeight: '700' }}>{signed(pre[s].changePct)}</Text>
+              </View>
+            ))}
+          </View>
+          <Text style={[styles.small, { marginTop: 6 }]}>Live at scan time. US futures and Asian markets trade before NSE opens.</Text>
+        </Card>
+      )}
+
+      {sectors.length > 0 && (
+        <Card title="Sector heatmap (last session)">
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {sectors.map((x) => (
+              <View key={x.name} style={{ width: tileW, backgroundColor: heat(x.pct), borderRadius: 8, padding: 6 }}>
+                <Text style={{ color: C.text, fontSize: 11 }} numberOfLines={1}>{x.name}</Text>
+                <Text style={{ color: C.text, fontWeight: '800' }}>{signed(x.pct)}</Text>
+              </View>
+            ))}
+          </View>
+        </Card>
+      )}
+
+      {D && (
+        <>
+          <Text style={styles.h2}>Top intraday setups — buy</Text>
+          <Text style={styles.small}>Ranked on technicals, backtested edge, news & catalysts, pre-market cues, sector and market trend. Tap to open · long-press for reasons.</Text>
+          {D.intraday.longs.length ? D.intraday.longs.map((p) => <PickCard key={p.sym} p={p} run={run} />) : <Text style={styles.muted}>No high-quality long setups today.</Text>}
+          <Text style={styles.h2}>Top intraday setups — sell (short)</Text>
+          {D.intraday.shorts.length ? D.intraday.shorts.map((p) => <PickCard key={p.sym} p={p} run={run} />) : <Text style={styles.muted}>No high-quality short setups today.</Text>}
+          <Text style={styles.h2}>Top swing setups (days–weeks)</Text>
+          {D.swing.length ? D.swing.map((p) => <PickCard key={p.sym} p={p} run={run} swing />) : <Text style={styles.muted}>No swing setups pass the filters today.</Text>}
+
+          <Text style={styles.h2}>Commodities</Text>
+          <Text style={styles.small}>International prices in ₹ (MCX is usually a little higher due to import duty; % moves track closely).</Text>
+          {D.commodities.map((c) => (
+            <Pressable key={c.sym} onPress={() => run(c.sym)} style={styles.pick}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text style={{ fontSize: 18 }}>{c.icon}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: C.text, fontWeight: '800' }}>{c.name} <Text style={styles.small}>{c.unit}</Text></Text>
+                  <Text style={styles.small}>Intraday: {c.intraday.side}{c.intraday.entry ? ` @ ${fmt(c.intraday.entry)} · SL ${fmt(c.intraday.stop)} · T1 ${fmt(c.intraday.targets[0])}` : ''} · Swing: {c.swing.side}</Text>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={{ color: C.text, fontWeight: '700' }}>{inr(c.price, 0)}</Text>
+                  <Text style={{ color: tone(c.d1), fontSize: 12 }}>{signed(c.d1)}</Text>
+                </View>
+              </View>
+            </Pressable>
+          ))}
+
+          <Card title="Track record (last 30 sessions)" style={{ marginTop: 12 }}>
+            {D.trackRecord.intraday.trades ? (
+              <>
+                <Row k="Intraday picks" v={`${D.trackRecord.intraday.trades} trades · ${D.trackRecord.intraday.winRate}% wins · ${D.trackRecord.intraday.avgR > 0 ? '+' : ''}${D.trackRecord.intraday.avgR}R avg`} color={D.trackRecord.intraday.avgR > 0 ? C.green : C.red} />
+                {D.trackRecord.swing.trades > 0 && <Row k="Swing picks" v={`${D.trackRecord.swing.trades} trades · ${D.trackRecord.swing.winRate}% wins · ${D.trackRecord.swing.avgR > 0 ? '+' : ''}${D.trackRecord.swing.avgR}R avg`} color={D.trackRecord.swing.avgR > 0 ? C.green : C.red} />}
+              </>
+            ) : <Text style={styles.muted}>The record starts building after the first trading day — every pick is checked against what the stock actually did (5-minute data).</Text>}
+            {D.recentDays.slice(0, 5).map((d) => (
+              <View key={d.session} style={{ marginTop: 6 }}>
+                <Text style={styles.small}>{dayName(d.session)}</Text>
+                <Text style={{ color: C.text, fontSize: 12 }}>{d.intraday.map((p) => `${p.sym} ${p.result ? `${p.r > 0 ? '+' : ''}${p.r ?? 0}R` : '…'}`).join('  ·  ')}</Text>
+              </View>
+            ))}
+          </Card>
+
+          {M?.gainers && (
+            <Card title="Nifty 100 movers (last session)">
+              <View style={{ flexDirection: 'row', gap: 12 }}>
+                <View style={{ flex: 1 }}>{M.gainers.map((g) => <Pressable key={g.sym} onPress={() => run(`${g.sym}.NS`)}><Row k={g.sym} v={signed(g.d1)} color={C.green} /></Pressable>)}</View>
+                <View style={{ flex: 1 }}>{M.losers.map((g) => <Pressable key={g.sym} onPress={() => run(`${g.sym}.NS`)}><Row k={g.sym} v={signed(g.d1)} color={C.red} /></Pressable>)}</View>
+              </View>
+            </Card>
+          )}
+        </>
+      )}
+
       {recent.length > 0 && <><Text style={styles.h3}>Recent</Text><Chips items={recent.map((s) => [s, s.replace(/\.(NS|BO)$/, '')])} onPress={run} /></>}
       <Text style={styles.h3}>Popular</Text>
       <Chips items={POPULAR.map((s) => [`${s}.NS`, s])} onPress={run} />
-      <Text style={[styles.small, { marginTop: 28 }]}>Data from Yahoo Finance (may be delayed ~15 min) and Google News. For education only — not investment advice.</Text>
+      {D && <Text style={[styles.small, { marginTop: 20 }]}>How picks are ranked: {D.method}</Text>}
+      <Text style={[styles.small, { marginTop: 8 }]}>Rules-based technical setups for education and research — not investment advice or a SEBI-registered recommendation. Data: NSE (official), Yahoo Finance, Google News.</Text>
     </ScrollView>
   );
 }
@@ -145,7 +302,7 @@ function Result({ A, tab, setTab, onRefresh }) {
         </View>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, marginVertical: 8 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
-        {TABS.map((t) => (
+        {TABS.filter((t) => !(A.commodity && (t === 'Global' || t === 'Fundamentals'))).map((t) => (
           <Pressable key={t} onPress={() => setTab(t)} style={[styles.tab, tab === t && styles.tabOn]}>
             <Text style={{ color: tab === t ? '#fff' : C.muted, fontWeight: '600' }}>{t}</Text>
           </Pressable>
@@ -188,21 +345,68 @@ function planLevels(plan, R) {
   return L;
 }
 
-function PlanCard({ plan, compact }) {
-  const sideColor = plan.side === 'BUY' ? C.green : plan.side === 'SELL' ? C.red : plan.side === 'AVOID' ? C.red : C.amber;
+function PlanCard({ plan, compact, bt }) {
+  const [why, setWhy] = useState(false);
+  const sc = sideColor(plan.side);
   return (
     <Card title={`${plan.kind} plan`}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-        <View style={{ backgroundColor: sideColor, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2 }}><Text style={{ color: '#0b1220', fontWeight: '800' }}>{plan.side}</Text></View>
+        <Badge text={plan.side} color={sc} />
         <Text style={{ color: C.text, fontWeight: '700', flexShrink: 1 }}>{plan.headline}</Text>
       </View>
+      {plan.quality != null && <ScoreBar label={`Setup quality ${Math.round(plan.quality)}/100${plan.tech != null ? ` · technical ${Math.round(plan.tech)} · sentiment ${Math.round(plan.sentiment)}` : ''}`} value={plan.quality * 2 - 100} />}
       {plan.entry != null && <Row k="Entry" v={plan.entryZone ? `${inr(plan.entryZone[0])} – ${inr(plan.entryZone[1])}` : inr(plan.entry)} color="#60a5fa" />}
       {plan.stop != null && <Row k={plan.side === 'AVOID' ? 'Exit / stop for holders' : 'Stop-loss'} v={inr(plan.stop)} color="#f97316" />}
       {plan.targets?.map((t, i) => <Row key={i} k={`Target ${i + 1}`} v={inr(t)} color="#a3e635" />)}
       {plan.rr != null && <Row k="Reward : risk (to T1)" v={`${plan.rr.toFixed(1)} : 1`} color={plan.rr >= 1.5 ? C.green : C.amber} />}
       {plan.trigger != null && <Row k="Trend-change trigger (close above)" v={inr(plan.trigger)} />}
       {plan.breakoutUp != null && !compact && <Row k="Breakout above / breakdown below" v={`${inr(plan.breakoutUp)} / ${inr(plan.breakdown)}`} />}
+      {plan.cpr && !compact && <Row k={`CPR${plan.narrowCpr ? ' (narrow → trending day likely)' : ''}`} v={`${fmt(plan.cpr.BC)} – ${fmt(plan.cpr.TC)}`} />}
       <Text style={[styles.small, { marginTop: 6, lineHeight: 16 }]}>{plan.note}</Text>
+      {(plan.timing || plan.horizon) && <Text style={[styles.small, { lineHeight: 16 }]}>⏱ {plan.timing || plan.horizon}</Text>}
+      {bt && (
+        <View style={{ marginTop: 8, backgroundColor: C.card2, borderRadius: 8, padding: 8 }}>
+          <Text style={{ color: C.text, fontWeight: '700', fontSize: 12 }}>Backtest of these rules on this stock ({bt.days} sessions)</Text>
+          {bt.trades ? (
+            <Text style={[styles.small, { lineHeight: 16 }]}>
+              {bt.trades} trades · win rate {bt.winRate.toFixed(0)}% · hit Target 1 {bt.t1HitRate.toFixed(0)}% · avg {bt.avgR > 0 ? '+' : ''}{bt.avgR.toFixed(2)}R per trade · profit factor {bt.profitFactor.toFixed(2)} · worst losing streak {bt.maxLosingStreak}
+            </Text>
+          ) : <Text style={styles.small}>Too few signals to test.</Text>}
+          <Text style={[styles.small, { color: bt.avgR > 0.05 ? C.green : bt.avgR < -0.05 ? C.red : C.amber }]}>{bt.trades ? (bt.avgR > 0.05 ? 'Positive historical edge on this stock.' : bt.avgR < -0.05 ? 'These rules have lost money on this stock — treat with caution.' : 'Roughly break-even historically.') : ''}</Text>
+        </View>
+      )}
+      {plan.checks?.length > 0 && !compact && (
+        <>
+          <Pressable onPress={() => setWhy(!why)}><Text style={{ color: C.blue, marginTop: 8, fontSize: 12 }}>{why ? 'Hide' : 'Show'} the {plan.checks.length} checks behind this plan {why ? '▲' : '▼'}</Text></Pressable>
+          {why && plan.checks.map((c) => (
+            <View key={c.name} style={styles.sigRow}>
+              <Text style={{ color: c.s > 0 ? C.green : c.s < 0 ? C.red : C.muted, width: 18 }}>{c.s > 0 ? '▲' : c.s < 0 ? '▼' : '●'}</Text>
+              <View style={{ flex: 1 }}><Text style={{ color: C.text, fontSize: 12, fontWeight: '600' }}>{c.name}{c.group === 'Sentiment' ? ' (sentiment)' : ''}</Text><Text style={styles.small}>{c.why}</Text></View>
+            </View>
+          ))}
+        </>
+      )}
+    </Card>
+  );
+}
+
+function ModelsCard({ R }) {
+  const N = R.neural;
+  if (!N || N.error || !N.models) return null;
+  const rows = Object.entries(N.models);
+  const best = rows.reduce((b, [k, m]) => (m.maeUp + m.maeDn < b[1] ? [k, m.maeUp + m.maeDn] : b), ['', Infinity])[0];
+  return (
+    <Card title="Model comparison — expected high/low">
+      <Text style={[styles.small, { marginBottom: 6 }]}>Average error on the last {N.testDays} sessions, which no model saw during training. Lower is better.</Text>
+      <View style={styles.row}><Text style={[styles.muted, { flex: 2 }]}>Model</Text><Text style={[styles.muted, { flex: 1, textAlign: 'right' }]}>High err</Text><Text style={[styles.muted, { flex: 1, textAlign: 'right' }]}>Low err</Text></View>
+      {rows.map(([k, m]) => (
+        <View key={k} style={styles.row}>
+          <Text style={{ flex: 2, color: k === best ? C.green : C.text, fontWeight: k === best ? '800' : '400', fontSize: 12 }}>{k}{k === best ? ' ★' : ''}</Text>
+          <Text style={{ flex: 1, textAlign: 'right', color: C.text, fontSize: 12 }}>{m.maeUp.toFixed(2)}%</Text>
+          <Text style={{ flex: 1, textAlign: 'right', color: C.text, fontSize: 12 }}>{m.maeDn.toFixed(2)}%</Text>
+        </View>
+      ))}
+      <Text style={[styles.small, { marginTop: 6 }]}>{N.chosen} joins the blend {N.beatsRidge ? 'with a large weight (it beat ridge regression)' : 'with a small weight (ridge was more accurate here)'}. Networks are trained on this phone from scratch for every analysis.</Text>
     </Card>
   );
 }
@@ -251,14 +455,15 @@ function LevelsTab({ R, A, W }) {
   return (
     <>
       <RangeHero R={R} />
-      <PlanCard plan={A.plans.intraday} />
-      <PlanCard plan={A.plans.swing} />
+      <PlanCard plan={A.plans.intraday} bt={A.backtest.intraday} />
+      <PlanCard plan={A.plans.swing} bt={A.backtest.swing} />
       {A.plans.exits.length > 0 && (
         <Card title="Entry / exit signals right now">
           {A.plans.exits.map((e, i) => <Text key={i} style={[styles.bullet, { color: e.bad ? C.amber : C.green }]}>{e.bad ? '⚠' : '✓'} {e.text}</Text>)}
         </Card>
       )}
-      <Card title="Five methods, blended">
+      <ModelsCard R={R} />
+      <Card title="Range methods, blended">
         <RangeBars rows={rows} anchor={R.anchor} width={W} />
         {Object.entries(R.weights).filter(([k]) => R.estimates[k]).map(([k, w]) => <Row key={k} k={k} v={`${(w * 100).toFixed(0)}% weight`} />)}
       </Card>
@@ -442,6 +647,7 @@ function DataTab({ A }) {
         <Row k="Days where Yahoo differed >0.05%" v={`${k.mismatches.length}`} color={k.mismatches.length ? C.amber : C.green} />
         {k.mismatches.slice(-5).map((m) => <Row key={m.date} k={`  ${m.date}`} v={`Yahoo ${fmt(m.yahoo)} vs NSE ${fmt(m.nse)} (${signed(m.diff)})`} />)}
         {k.splitNote && <Text style={[styles.small, { color: C.amber }]}>{k.splitNote}</Text>}
+        {k.commodityNote && <Text style={[styles.small, { color: C.amber }]}>{k.commodityNote}</Text>}
       </Card>
       <Card title="About the sources">
         <Text style={styles.bullet}>• NSE MCP is NSE's official market-data service (launched 2026): live quotes 1–3 min behind real time and the official end-of-day bhavcopy. NSE provides it for educational and research use.</Text>
@@ -456,6 +662,12 @@ function NewsTab({ A }) {
   const N = A.news;
   return (
     <>
+      {A.catalysts?.list?.length > 0 && (
+        <Card title="⚡ Catalysts (last 36 hours)">
+          {A.catalysts.list.map((c, i) => <Text key={i} style={[styles.bullet, { color: c.dir > 0 ? C.green : c.dir < 0 ? C.red : C.amber }]}>• {c.type}: <Text style={{ color: C.text }}>{c.title}</Text></Text>)}
+        </Card>
+      )}
+      {A.earningsSoon && <Card><Text style={{ color: C.amber }}>📅 Quarterly results expected around {A.earningsSoon} — expect bigger moves; swing entries are paused until after results.</Text></Card>}
       <Card title={`News sentiment: ${N.label} (${N.score > 0 ? '+' : ''}${N.score.toFixed(2)})`}>
         <Text style={styles.muted}>{N.articles.length} headlines in 7 days · {N.pos} positive · {N.neg} negative · {N.neu} neutral. Newer headlines count more.</Text>
       </Card>
@@ -535,4 +747,8 @@ const styles = StyleSheet.create({
   sigRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 7, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.grid, gap: 6 },
   news: { flexDirection: 'row', backgroundColor: C.card, borderRadius: 12, padding: 12, marginBottom: 8, gap: 10 },
   dot: { width: 8, height: 8, borderRadius: 4, marginTop: 6 },
+  h2: { color: C.text, fontSize: 17, fontWeight: '800', marginTop: 18, marginBottom: 2 },
+  pick: { backgroundColor: C.card, borderRadius: 12, padding: 12, marginTop: 8 },
+  kv: { color: C.muted, fontSize: 12 },
+  mini: { backgroundColor: C.card2, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5 },
 });
