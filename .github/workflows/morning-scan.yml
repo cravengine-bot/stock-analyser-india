@@ -25,6 +25,12 @@ jobs:
           git fetch origin data:data 2>/dev/null && git worktree add out data || (mkdir -p out && cd out && git init -q && git checkout -q -b data)
       - name: Bundle scanner
         run: npx --yes esbuild@0.24.0 scripts/scan.mjs --bundle --platform=node --format=esm --outfile=/tmp/scan.mjs --log-level=warning
+      - name: Check data sources
+        run: |
+          for u in "https://query1.finance.yahoo.com/v8/finance/chart/%5ENSEI?range=5d&interval=1d" "https://query2.finance.yahoo.com/v8/finance/chart/%5ENSEI?range=5d&interval=1d" "https://news.google.com/rss/search?q=nifty&hl=en-IN&gl=IN&ceid=IN:en"; do
+            echo "$(curl -s -o /dev/null -w '%{http_code}' -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36' "$u") $u"
+          done
+          curl -s -o /dev/null -w '%{http_code} NSE MCP\n' -X POST -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' https://mcp.nseindia.in/cmmkt/mcp || true
       - name: Run scan
         run: node /tmp/scan.mjs out
       - name: Publish results to the data branch

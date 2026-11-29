@@ -2,6 +2,7 @@ name: Build Android APK
 on:
   push:
     branches: [main, master]
+    paths: ['App.js', 'index.js', 'app.json', 'package.json', 'package-lock.json', 'src/**', 'assets/**']
   workflow_dispatch:
 
 permissions:
