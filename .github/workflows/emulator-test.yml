@@ -22,10 +22,14 @@ jobs:
       - run: npx expo prebuild --platform android --no-install
         env:
           CI: 1
+          EXPO_PUBLIC_AUTOTEST_Q: jpl
+          EXPO_PUBLIC_AUTOTEST_SUBMIT: '1'
       - name: Build x86_64 release APK for the emulator
         working-directory: android
         env:
           GRADLE_OPTS: -Xmx4g -Dorg.gradle.jvmargs=-Xmx4g
+          EXPO_PUBLIC_AUTOTEST_Q: jpl
+          EXPO_PUBLIC_AUTOTEST_SUBMIT: '1'
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
       - name: Enable KVM
         run: |
@@ -43,27 +47,20 @@ jobs:
             adb shell pm grant com.gsmurthy.stockanalyser android.permission.POST_NOTIFICATIONS || true
             adb logcat -c
             adb shell monkey -p com.gsmurthy.stockanalyser -c android.intent.category.LAUNCHER 1
+            sleep 20
+            adb shell screencap -p /sdcard/s1.png && adb pull /sdcard/s1.png /tmp/s1_results.png
+            sleep 25
+            adb shell screencap -p /sdcard/s2.png && adb pull /sdcard/s2.png /tmp/s2_t45.png
             sleep 40
+            adb shell screencap -p /sdcard/s3.png && adb pull /sdcard/s3.png /tmp/s3_t85.png
+            adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml /tmp/ui.xml || true
             adb shell wm size > /tmp/size.txt
-            adb shell screencap -p /sdcard/s1.png && adb pull /sdcard/s1.png /tmp/s1_home.png
-            W=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); WX=${W%x*}; HY=${W#*x}
-            adb shell input tap $((WX/2)) $((HY*600/640)) || true
-            sleep 4
-            adb shell screencap -p /sdcard/s2.png && adb pull /sdcard/s2.png /tmp/s2_search.png
-            adb shell input tap $((WX/2)) $((HY*150/640))
-            sleep 1
-            adb shell input text jpl
-            sleep 8
-            adb shell screencap -p /sdcard/s3.png && adb pull /sdcard/s3.png /tmp/s3_typed.png
-            adb shell input keyevent 66
-            sleep 50
-            adb shell screencap -p /sdcard/s4.png && adb pull /sdcard/s4.png /tmp/s4_after.png
             adb logcat -d > /tmp/logcat.txt || true
             adb shell pidof com.gsmurthy.stockanalyser > /tmp/pid.txt || echo "NOT RUNNING" > /tmp/pid.txt
       - name: Save results
         if: always()
         run: |
-          mkdir -p /tmp/out && cp /tmp/logcat.txt /tmp/s*.png /tmp/pid.txt /tmp/size.txt /tmp/out/ 2>/dev/null || true
+          mkdir -p /tmp/out && cp /tmp/logcat.txt /tmp/s*.png /tmp/pid.txt /tmp/size.txt /tmp/ui.xml /tmp/out/ 2>/dev/null || true
           grep -E "FATAL|AndroidRuntime|ReactNativeJS|Exception|Error|expo|ReactNative" /tmp/logcat.txt | head -400 > /tmp/out/errors.txt || true
           git config user.name test-bot && git config user.email test-bot@users.noreply.github.com
           git fetch origin ab-results:ab-results && git worktree add /tmp/res ab-results
