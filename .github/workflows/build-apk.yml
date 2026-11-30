@@ -105,8 +105,12 @@ jobs:
           [ -z "$PID" ] && { echo "::error::The app is not running (it crashed)"; FAIL=1; }
           grep -q "FATAL EXCEPTION" /tmp/logcat.txt && grep -A3 "FATAL EXCEPTION" /tmp/logcat.txt | grep -q "com.gsmurthy.stockanalyser" && { echo "::error::Android crash"; grep -A20 "FATAL EXCEPTION" /tmp/logcat.txt | head -30; FAIL=1; }
           grep -q "FabricUIManager: Exception" /tmp/logcat.txt && { echo "::error::A screen failed to draw"; grep -A3 "FabricUIManager: Exception" /tmp/logcat.txt | head -10; FAIL=1; }
-          grep -q "APP_RENDER_ERROR" /tmp/logcat.txt && { echo "::error::A screen threw an error"; FAIL=1; }
-          grep -q "AUTOTEST DONE" /tmp/logcat.txt || { echo "::error::The screen tour did not finish"; FAIL=1; }
+          if grep -q "APP_RENDER_ERROR" /tmp/logcat.txt; then
+            grep "APP_RENDER_ERROR\|AUTOTEST" /tmp/logcat.txt | sed 's/^.*ReactNativeJS: //' | head -20 | while read -r l; do echo "::error::${l:0:900}"; done
+            FAIL=1
+          fi
+          grep "APP_ANALYSE_ERROR" /tmp/logcat.txt | sed 's/^.*ReactNativeJS: //' | head -5 | while read -r l; do echo "::warning::${l:0:500}"; done
+          grep -q "AUTOTEST DONE" /tmp/logcat.txt || { echo "::error::The screen tour did not finish: $(grep AUTOTEST /tmp/logcat.txt | tail -1 | sed 's/^.*ReactNativeJS: //')"; FAIL=1; }
           exit $FAIL
       - uses: actions/upload-artifact@v4
         if: always()
