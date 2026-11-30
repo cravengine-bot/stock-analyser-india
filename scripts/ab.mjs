@@ -13,7 +13,7 @@ const DAYS = +(process.env.DAYS || 800);
 
 async function pool(items, n, fn) {
   let k = 0;
-  await Promise.all(Array.from({ length: n }, async () => { while (k < items.length) { const it = items[k++]; try { await fn(it); } catch (e) { console.error(it.symbol || it, e.message); } } }));
+  await Promise.all(Array.from({ length: n }, async () => { while (k < items.length) { const it = items[k++]; try { await fn(it); } catch (e) { console.error(it, e.message); errors.push(`${it}: ${e.message}`); } } }));
 }
 
 const stat = (tr) => {
@@ -30,10 +30,10 @@ console.log('nifty bars', nifty.length, 'vix', vixByDate ? Object.keys(vixByDate
 
 const all = { i3: [], i3long: [], i4long: [], s3: [], s4: [] };
 let stocks = 0;
-await pool(universe.stocks || universe, 4, async (st) => {
-  const sym = st.symbol || st;
+const errors = [], short = [];
+await pool(Object.keys(universe.stocks), 4, async (sym) => {
   const bars = await nseHistory(sym, CHUNKS, { adjust: true });
-  if (bars.length < 400) return;
+  if (bars.length < 400) { short.push(`${sym}:${bars.length}`); return; }
   const I = addIndicators(bars);
   const P = pivots(bars);
   const sctx = prepareSwingContext(bars, nifty);
@@ -50,7 +50,7 @@ await pool(universe.stocks || universe, 4, async (st) => {
 
 const dates = [...new Set(Object.values(all).flat().map((t) => t.date))].sort();
 const mid = dates[Math.floor(dates.length / 2)];
-const out = { stocks, from: dates[0], mid, to: dates[dates.length - 1], results: {} };
+const out = { stocks, errors: errors.slice(0, 10), short, from: dates[0], mid, to: dates[dates.length - 1], results: {} };
 for (const [k, tr] of Object.entries(all)) {
   out.results[k] = { all: stat(tr), older: stat(tr.filter((t) => t.date < mid)), newer: stat(tr.filter((t) => t.date >= mid)) };
 }

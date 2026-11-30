@@ -1,7 +1,7 @@
 // Interactive charts: touch-and-drag crosshair, volume pane, toggleable overlays, labelled levels.
 import React, { useMemo, useRef, useState } from 'react';
 import { PanResponder, Text, View } from 'react-native';
-import Svg, { Circle, Line, Polygon, Polyline, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Line, Path, Polygon, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 import { C } from '../theme';
 
 const pts = (vals, x, y) => vals.map((v, i) => (isFinite(v) ? `${x(i)},${y(v)}` : null)).filter(Boolean).join(' ');
@@ -20,7 +20,10 @@ function spread(levels, y, minGap = 14, topY = 0, botY = 1e9) {
 }
 
 function useCrosshair(count, padL, plotW) {
-  const [idx, setIdx] = useState(null);
+  const [rawIdx, setIdx] = useState(null);
+  // the data length can shrink (e.g. switching 1Y → 1M); never point past the end
+  const idx = rawIdx === null || !count ? null : Math.min(rawIdx, count - 1);
+  React.useEffect(() => { setIdx(null); }, [count]);
   const ref = useRef({ count, padL, plotW });
   ref.current = { count, padL, plotW };
   const pick = (x) => {
@@ -56,17 +59,33 @@ export function ProCandleChart({ bars, I, show = {}, levels = [], width, height 
   if (show.ichimoku) series.push({ d: I.tenkan, c: '#f472b6' }, { d: I.kijun, c: '#38bdf8' });
   const visLevels = show.levels === false ? [] : levels;
 
-  const vals = bars.flatMap((b) => [b.h, b.l]);
+  const vals = bars.flatMap((b) => [b.h, b.l]).filter(isFinite);
   series.forEach((s) => s.d.forEach((v) => isFinite(v) && vals.push(v)));
   if (show.ichimoku) I.spanA.concat(I.spanB).forEach((v) => isFinite(v) && vals.push(v));
-  visLevels.forEach((lv) => vals.push(lv.price));
+  visLevels.forEach((lv) => isFinite(lv.price) && vals.push(lv.price));
+  if (!vals.length) vals.push(0, 1);
   const lo = Math.min(...vals), hi = Math.max(...vals);
   const step = plotW / n, cw = Math.max(1, step * 0.65);
   const x = (i) => padL + i * step + step / 2;
   const y = (v) => top + ((hi - v) / (hi - lo || 1)) * priceH;
-  const vMax = Math.max(...bars.map((b) => b.v || 0)) || 1;
+  const vMax = bars.reduce((m, b) => Math.max(m, b.v || 0), 0) || 1;
   const vy0 = top + priceH + gap + volH;
   const vy = (v) => vy0 - (v / vMax) * volH;
+
+  const candlePaths = useMemo(() => {
+    let wu = '', wd = '', bu = '', bd = '', vu = '', vd = '';
+    const f = (v) => (isFinite(v) ? v.toFixed(1) : '0');
+    bars.forEach((b, i) => {
+      if (![b.o, b.h, b.l, b.c].every(isFinite)) return;
+      const up = b.c >= b.o, xi = x(i), x0 = xi - cw / 2;
+      const yt = y(Math.max(b.o, b.c)), hgt = Math.max(0.8, Math.abs(y(b.o) - y(b.c)));
+      const wick = `M${f(xi)} ${f(y(b.h))}V${f(y(b.l))}`;
+      const body = `M${f(x0)} ${f(yt)}h${f(cw)}v${f(hgt)}h${f(-cw)}Z`;
+      const vt = vy(b.v || 0), vol = `M${f(x0)} ${f(vt)}h${f(cw)}V${f(vy0)}h${f(-cw)}Z`;
+      if (up) { wu += wick; bu += body; vu += vol; } else { wd += wick; bd += body; vd += vol; }
+    });
+    return [{ d: vu, fill: '#22c55e66' }, { d: vd, fill: '#ef444466' }, { d: wu, stroke: C.green }, { d: wd, stroke: C.red }, { d: bu, fill: C.green }, { d: bd, fill: C.red }];
+  }, [bars, width, height, lo, hi, vMax]);
 
   const cloud = useMemo(() => {
     if (!show.ichimoku) return null;
@@ -75,8 +94,9 @@ export function ProCandleChart({ bars, I, show = {}, levels = [], width, height 
     if (a.length < 2) return null;
     const bull = I.spanA[n - 1] >= I.spanB[n - 1];
     return { points: [...a, ...b.reverse()].map((p) => p.join(',')).join(' '), color: bull ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)' };
-  }, [show.ichimoku, bars, width, height, lo, hi]);
+  }, [show.ichimoku, bars, I, width, height, lo, hi]);
 
+  if (!n) return <Text style={{ color: C.muted }}>No chart data</Text>;
   const sel = idx !== null ? bars[idx] : bars[n - 1];
   const chg = idx !== null && idx > 0 ? (sel.c / bars[idx - 1].c - 1) * 100 : null;
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => lo + (hi - lo) * f);
@@ -98,20 +118,11 @@ export function ProCandleChart({ bars, I, show = {}, levels = [], width, height 
             </React.Fragment>
           ))}
           {cloud && <Polygon points={cloud.points} fill={cloud.color} />}
-          {bars.map((b, i) => {
-            const up = b.c >= b.o, col = up ? C.green : C.red;
-            return (
-              <React.Fragment key={i}>
-                <Line x1={x(i)} x2={x(i)} y1={y(b.h)} y2={y(b.l)} stroke={col} strokeWidth={0.8} />
-                <Rect x={x(i) - cw / 2} y={y(Math.max(b.o, b.c))} width={cw} height={Math.max(0.8, Math.abs(y(b.o) - y(b.c)))} fill={col} />
-                <Rect x={x(i) - cw / 2} y={vy(b.v || 0)} width={cw} height={vy0 - vy(b.v || 0)} fill={up ? '#22c55e66' : '#ef444466'} />
-              </React.Fragment>
-            );
-          })}
-          {series.map((s, k) => <Polyline key={`s${k}`} points={pts(s.d, x, y)} fill="none" stroke={s.c} strokeWidth={1.1} strokeDasharray={s.dash} />)}
+          {candlePaths.map((p, k) => p.d ? <Path key={`cp${k}`} d={p.d} fill={p.fill || 'none'} stroke={p.stroke || 'none'} strokeWidth={0.8} /> : null)}
+          {series.filter((s) => s.d && pts(s.d, x, y)).map((s, k) => <Polyline key={`s${k}`} points={pts(s.d, x, y)} fill="none" stroke={s.c} strokeWidth={1.1} strokeDasharray={s.dash} />)}
           {show.supertrend && I.st.map((v, i) => isFinite(v) && <Circle key={`st${i}`} cx={x(i)} cy={y(v)} r={1.1} fill={I.stDir[i] > 0 ? C.green : C.red} />)}
           {show.sar && I.psar.map((v, i) => isFinite(v) && <Circle key={`ps${i}`} cx={x(i)} cy={y(v)} r={1.3} fill={v < bars[i].c ? '#a3e635' : '#fb923c'} />)}
-          {spread(visLevels, y, 14, top + 7, top + priceH - 7).map((lv, k) => (
+          {spread(visLevels.filter((lv) => isFinite(lv.price)), y, 14, top + 7, top + priceH - 7).map((lv, k) => (
             <React.Fragment key={`lv${k}`}>
               <Line x1={padL} x2={padL + plotW} y1={y(lv.price)} y2={y(lv.price)} stroke={lv.color} strokeWidth={1} strokeDasharray={lv.dash || '5,3'} />
               <Line x1={padL + plotW} x2={padL + plotW + 3} y1={y(lv.price)} y2={lv.ly} stroke={lv.color} strokeWidth={1} />

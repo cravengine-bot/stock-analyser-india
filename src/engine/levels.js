@@ -2,7 +2,8 @@
 // Intraday plan: built from the expected low/high, pivots, ATR and the overall bias.
 // Swing plan (days–weeks): built from trend, support/resistance and ATR.
 
-const r2 = (x) => Math.round(x * 100) / 100;
+// NSE tick size is ₹0.05 for almost all stocks: round every price level to a valid tick
+const r2 = (x) => (isFinite(x) ? Math.round(Math.round(x * 20) / 20 * 100) / 100 : x);
 const rr = (entry, stop, target) => Math.abs(target - entry) / Math.abs(entry - stop || 1e-9);
 
 export function intradayPlan({ range, atr, bias, price, vwap: vw }) {

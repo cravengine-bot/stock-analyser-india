@@ -6,7 +6,8 @@
 //    with sentiment (news, global cues, fundamentals) and an earnings-date blackout.
 //  · Backtests: the same rules replayed day by day over ~2 years (no look-ahead).
 
-const r2 = (x) => Math.round(x * 100) / 100;
+// NSE tick size is ₹0.05 for almost all stocks: round every price level to a valid tick
+const r2 = (x) => (isFinite(x) ? Math.round(Math.round(x * 20) / 20 * 100) / 100 : x);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const avg = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0);
 
