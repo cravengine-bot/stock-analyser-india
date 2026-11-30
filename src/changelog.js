@@ -1,5 +1,9 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '4.3.1': [
+    'Test of the new small updates: if you can read this, the 1–2 MB update reached your phone without a reinstall. 🎯',
+    'More → App updates now shows the version of the app\'s code (4.3.1) separately from the Android app version (4.3.0).',
+  ],
   '4.3.0': [
     'Small updates are switched on: most future updates are about 1–2 MB, download by themselves in the background, and are ready the next time you open the app (or tap the blue "Update ready" bar).',
     'Full downloads (the green bar) are now needed only when the app\'s Android parts change.',
