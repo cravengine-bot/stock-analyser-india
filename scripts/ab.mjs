@@ -26,12 +26,15 @@ const nifty = await nseIndexHistory('Nifty 50', 5);
 let vixByDate = null;
 try { const vx = await nseIndexHistory('India VIX', 5); if (vx.length > 100) vixByDate = Object.fromEntries(vx.map((b) => [b.date, b.c])); } catch (e) { console.error('VIX', e.message); }
 const niftyByDate = Object.fromEntries(nifty.map((b) => [b.date, b.c]));
+// Market regime per day: Nifty above its rising 20-day EMA
+const niftyUp = {};
+{ const k = 2 / 21; let e = nifty[0]?.c; nifty.forEach((b, j) => { const prev = e; e = b.c * k + e * (1 - k); niftyUp[b.date] = j > 20 && b.c > e && e >= prev; }); }
 console.log('nifty bars', nifty.length, 'vix', vixByDate ? Object.keys(vixByDate).length : 0);
 
-const all = { i3: [], i3long: [], i4long: [], s3: [], s4: [] };
+const all = { i3: [], i3long: [], i4long: [], i4q62: [], i4reg: [], i4regq: [], i4rs: [], s3: [], s4: [] };
 let stocks = 0;
 const errors = [], short = [];
-await pool(Object.keys(universe.stocks), 4, async (sym) => {
+await pool(Object.keys(universe.stocks), 2, async (sym) => {
   const bars = await nseHistory(sym, CHUNKS, { adjust: true });
   if (bars.length < 400) { short.push(`${sym}:${bars.length}`); return; }
   const I = addIndicators(bars);
@@ -41,7 +44,17 @@ await pool(Object.keys(universe.stocks), 4, async (sym) => {
   const push = (key, res) => { for (const t of res.list || []) all[key].push({ ...t, sym }); };
   push('i3', backtestIntraday(bars, I, { keepList: true, days: DAYS }));
   push('i3long', backtestIntraday(bars, I, { keepList: true, days: DAYS, longOnly: true }));
-  push('i4long', backtestIntraday(bars, I, { keepList: true, days: DAYS, longOnly: true, scorer: (i) => intradayScoreV4(bars, I, i, { P, niftyByDate, vix: vixAt(i) }) }));
+  const memo = {};
+  const v4 = (i) => (memo[i] ??= intradayScoreV4(bars, I, i, { P, niftyByDate, vix: vixAt(i) }));
+  const filt = (f) => (i) => { const sc = v4(i); return f(sc, i) ? sc : { ...sc, dir: 0 }; };
+  const regUp = (i) => niftyUp[bars[i].date] === true;
+  const rsUp = (sc) => (sc.checks.find((c) => c.name.startsWith('Relative strength'))?.s || 0) > 0;
+  const run = (key, scorer) => push(key, backtestIntraday(bars, I, { keepList: true, days: DAYS, longOnly: true, scorer }));
+  run('i4long', v4);
+  run('i4q62', filt((sc) => sc.quality >= 62));
+  run('i4reg', filt((sc, i) => regUp(i)));
+  run('i4regq', filt((sc, i) => regUp(i) && sc.quality >= 62));
+  run('i4rs', filt((sc, i) => regUp(i) && rsUp(sc)));
   const sv3 = (i) => swingScore(bars, I, i, { weekly: sctx.weekly, wEma: sctx.wEma, niftyByDate });
   push('s3', backtestSwing(bars, I, sctx, { keepList: true, days: DAYS }));
   push('s4', backtestSwing(bars, I, sctx, { keepList: true, days: DAYS, scorer: (i) => swingScoreV4(bars, I, i, { P, vix: vixAt(i) }, sv3(i)) }));

@@ -25,8 +25,10 @@ async function post(url, body, timeoutMs = 12000) {
   // Polite retries when NSE says it is busy (503) or rate-limited (429)
   for (let attempt = 0; ; attempt++) {
     try { return await postOnce(url, body, timeoutMs); } catch (e) {
-      if (!/HTTP (503|429|502)/.test(e.message) || attempt >= 4) throw e;
-      await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
+      // 403 here is NSE's rate limiter (not a permission problem) — back off longer
+      const limited = /HTTP 403/.test(e.message);
+      if (!/HTTP (503|429|502|403)|aborted/i.test(e.message) || attempt >= (limited ? 5 : 4)) throw e;
+      await new Promise((r) => setTimeout(r, (limited ? 3000 : 1000) * 2 ** attempt * (0.75 + Math.random() / 2)));
     }
   }
 }
