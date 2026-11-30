@@ -1,14 +1,19 @@
 name: Build Android APK
+# Every app change: build the phone APK and, in parallel, a test build that an Android emulator
+# runs through every screen. The release (and the in-app "Update available" prompt) is published
+# only if that test passes.
 on:
   push:
-    branches: [main, master]
-    # Full APK only when native parts change. Plain code changes go out as small over-the-air updates (ota-update.yml).
-    # If a native dependency changes, bump runtimeVersion in app.json so old installs don't get incompatible updates.
-    paths: ['index.js', 'app.json', 'package.json', 'package-lock.json', 'assets/**', '.github/workflows/build-apk.yml']
+    branches: [main]
+    paths: ['App.js', 'index.js', 'app.json', 'package.json', 'package-lock.json', 'src/**', 'assets/**', 'scripts/release-meta.mjs', '.github/workflows/build-apk.yml']
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: true
 
 jobs:
   apk:
@@ -22,22 +27,17 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Install JS dependencies
-        run: npm ci || npm install
-      - name: Link the app to Expo's update service (needs the EXPO_TOKEN secret)
+      - run: npm ci || npm install
+      - name: Link to Expo update service (only if the EXPO_TOKEN secret exists)
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
-          if [ -z "$EXPO_TOKEN" ]; then echo "EXPO_TOKEN not set — building without small updates"; exit 0; fi
+          if [ -z "$EXPO_TOKEN" ]; then echo "EXPO_TOKEN not set — skipping"; exit 0; fi
           grep -q '"projectId"' app.json || npx --yes eas-cli@latest init --non-interactive --force
           node scripts/setup-updates.mjs
           npx --yes eas-cli@latest channel:create production --non-interactive || true
-          if ! git diff --quiet app.json; then
-            git config user.name "stock-build-bot"; git config user.email "stock-build-bot@users.noreply.github.com"
-            git add app.json && git commit -m "Link app to EAS Update [skip ci]" && git push || true
-          fi
-      - name: Generate native Android project
-        run: npx expo prebuild --platform android --no-install
+      - run: node scripts/release-meta.mjs stamp
+      - run: npx expo prebuild --platform android --no-install
         env:
           CI: 1
       - name: Build release APK (arm64 + armv7)
@@ -45,21 +45,96 @@ jobs:
         env:
           GRADLE_OPTS: -Xmx4g -Dorg.gradle.jvmargs=-Xmx4g
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
-      - name: Rename
-        run: cp android/app/build/outputs/apk/release/app-release.apk StockAnalyserIndia.apk
+      - run: cp android/app/build/outputs/apk/release/app-release.apk StockAnalyserIndia.apk && cp app.json app.stamped.json
       - uses: actions/upload-artifact@v4
         with:
-          name: StockAnalyserIndia-apk
-          path: StockAnalyserIndia.apk
-      - name: Publish GitHub Release
+          name: phone-apk
+          path: |
+            StockAnalyserIndia.apk
+            app.stamped.json
+
+  emulator-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci || npm install
+      - run: npx expo prebuild --platform android --no-install
+        env:
+          CI: 1
+          EXPO_PUBLIC_AUTOTEST: '1'
+      - name: Build test APK (x86_64, with the automatic screen tour)
+        working-directory: android
+        env:
+          GRADLE_OPTS: -Xmx4g -Dorg.gradle.jvmargs=-Xmx4g
+          EXPO_PUBLIC_AUTOTEST: '1'
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Run the app on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -r android/app/build/outputs/apk/release/app-release.apk
+            adb shell pm grant com.gsmurthy.stockanalyser android.permission.POST_NOTIFICATIONS || true
+            adb logcat -c
+            adb shell monkey -p com.gsmurthy.stockanalyser -c android.intent.category.LAUNCHER 1
+            for i in $(seq 1 36); do sleep 10; adb logcat -d -s ReactNativeJS:V | grep -q "AUTOTEST DONE" && break; done
+            sleep 3
+            adb shell screencap -p /sdcard/s.png && adb pull /sdcard/s.png /tmp/screen.png || true
+            adb logcat -d > /tmp/logcat.txt || true
+            adb shell pidof com.gsmurthy.stockanalyser > /tmp/pid.txt || echo "" > /tmp/pid.txt
+      - name: Check the results
+        run: |
+          PID=$(cat /tmp/pid.txt | tr -d '[:space:]')
+          grep -E "AUTOTEST|APP_RENDER_ERROR|APP_ANALYSE_ERROR" /tmp/logcat.txt | sed 's/^.*ReactNativeJS: //' || true
+          FAIL=0
+          [ -z "$PID" ] && { echo "::error::The app is not running (it crashed)"; FAIL=1; }
+          grep -q "FATAL EXCEPTION" /tmp/logcat.txt && grep -A3 "FATAL EXCEPTION" /tmp/logcat.txt | grep -q "com.gsmurthy.stockanalyser" && { echo "::error::Android crash"; grep -A20 "FATAL EXCEPTION" /tmp/logcat.txt | head -30; FAIL=1; }
+          grep -q "FabricUIManager: Exception" /tmp/logcat.txt && { echo "::error::A screen failed to draw"; grep -A3 "FabricUIManager: Exception" /tmp/logcat.txt | head -10; FAIL=1; }
+          grep -q "APP_RENDER_ERROR" /tmp/logcat.txt && { echo "::error::A screen threw an error"; FAIL=1; }
+          grep -q "AUTOTEST DONE" /tmp/logcat.txt || { echo "::error::The screen tour did not finish"; FAIL=1; }
+          exit $FAIL
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-results
+          path: |
+            /tmp/logcat.txt
+            /tmp/screen.png
+
+  release:
+    needs: [apk, emulator-test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: phone-apk
+      - name: Publish GitHub Release (+ update.json for the in-app updater)
         env:
           DATA_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
           OWN_TOKEN: ${{ github.token }}
+          NOTES: ${{ github.event.head_commit.message }}
         run: |
+          cp app.stamped.json app.json
           TAG="v1.0.${{ github.run_number }}"
-          # APK downloads are published to the public data repo so the code repo can stay private
           if [ -n "$DATA_TOKEN" ]; then export GH_TOKEN="$DATA_TOKEN"; REPO="cravengine-bot/stock-analyser-data"; else export GH_TOKEN="$OWN_TOKEN"; REPO="${{ github.repository }}"; fi
-          gh release create "$TAG" StockAnalyserIndia.apk -R "$REPO" \
-            --title "Stock Analyser India $TAG" \
-            --notes "Android APK (arm64-v8a + armeabi-v7a). Download on your phone, open it, allow 'Install unknown apps', then Install." \
+          node scripts/release-meta.mjs update-json "$REPO" "$TAG" StockAnalyserIndia.apk
+          gh release create "$TAG" StockAnalyserIndia.apk update.json -R "$REPO" \
+            --title "Stock Analyser India $(node -p "require('./app.json').expo.version") (build $(node -p "require('./app.json').expo.android.versionCode"))" \
+            --notes "Tested on an Android emulator before release. Open the app and tap 'Update now', or download the APK, open it and tap Install." \
             --latest

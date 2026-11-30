@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { checkAlerts } from '../alerts';
-import { checkForAppUpdate, updatesInfo } from '../updates';
+import { checkForAppUpdate, updatesInfo, useApkUpdate } from '../updates';
 import { TopBar, useApp } from '../appctx';
 import { Icon } from '../components/Icons';
 import { fetchDaily, googleNews } from '../engine/data';
@@ -333,10 +333,14 @@ function GuidePage({ onBack }) {
 
 function UpdatesPage({ onBack }) {
   const info = updatesInfo();
+  const apk = useApkUpdate();
   const [msg, setMsg] = useState(null), [busy, setBusy] = useState(false);
-  const run = async (apply) => {
+  const run = async () => {
     setBusy(true);
-    try { setMsg((await checkForAppUpdate({ apply })).text); } catch (e) { setMsg(`Couldn't check: ${e.message}`); }
+    try {
+      const r = await checkForAppUpdate({ apply: true });
+      if (r.status === 'apk') { await apk.check(true); setMsg(`${r.text} Tap "Update now".`); } else setMsg(r.text);
+    } catch (e) { setMsg(`Couldn't check: ${e.message}`); }
     setBusy(false);
   };
   return (
@@ -344,16 +348,24 @@ function UpdatesPage({ onBack }) {
       <TopBar title="App updates" onBack={onBack} />
       <ScrollView contentContainerStyle={{ padding: 16 }}>
         <Card title="This app">
-          <Row k="App version" v="4.1.1" />
-          <Row k="Small updates" v={info.enabled ? 'On' : 'Off in this build'} color={info.enabled ? C.green : C.amber} />
-          {info.enabled && <Row k="Running" v={info.embedded ? 'Built-in code (no small update yet)' : `Update from ${info.createdAt ? info.createdAt.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}`} />}
-          {info.enabled && <Row k="Channel · runtime" v={`${info.channel || '—'} · ${info.runtime || '—'}`} />}
+          <Row k="Version" v={`${info.version || '—'} (build ${info.build || '—'})`} />
+          {apk.info ? <Row k="Newest version" v={`${apk.info.version} (build ${apk.info.versionCode})`} color={C.green} /> : <Row k="Status" v="Up to date" color={C.green} />}
+          {info.enabled && <Row k="Small code updates" v={info.embedded ? 'On · none yet' : `On · from ${info.createdAt ? info.createdAt.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}`} />}
         </Card>
-        <Pressable disabled={busy} onPress={() => run(true)} style={{ backgroundColor: C.blue, borderRadius: 12, paddingVertical: 13, alignItems: 'center' }}>
+        {apk.info && (
+          <Card title={`What's new in ${apk.info.version}`}>
+            <Text style={styles.bullet}>{apk.info.notes || '—'}</Text>
+            <Pressable disabled={apk.progress != null} onPress={() => apk.install()} style={{ backgroundColor: C.green, borderRadius: 12, paddingVertical: 13, alignItems: 'center', marginTop: 10 }}>
+              <Text style={{ color: '#fff', fontWeight: '800' }}>{apk.progress != null ? `Downloading ${Math.round(apk.progress * 100)}%` : `Update now (${apk.info.size ? `${Math.round(apk.info.size / 1e6)} MB` : 'APK'})`}</Text>
+            </Pressable>
+            {!!apk.error && <Text style={{ color: C.red, marginTop: 6 }}>{apk.error}</Text>}
+          </Card>
+        )}
+        <Pressable disabled={busy} onPress={run} style={{ backgroundColor: C.blue, borderRadius: 12, paddingVertical: 13, alignItems: 'center' }}>
           <Text style={{ color: '#fff', fontWeight: '800' }}>{busy ? 'Checking…' : 'Check for updates now'}</Text>
         </Pressable>
         {msg && <Text style={[styles.muted, { marginTop: 10 }]}>{msg}</Text>}
-        <Text style={[styles.small, { marginTop: 14 }]}>The app checks for a small update every time it opens. New code downloads in the background and is used the next time you open the app (or tap the blue banner). Only changes to the app's native parts need a new APK download.</Text>
+        <Text style={[styles.small, { marginTop: 14 }]}>The app checks for a new version when it opens (and every few hours). When one is out, a green "Update available" bar appears: tap it, the new version downloads, and Android asks you to confirm the install. Your watchlist, alerts and paper-trading account are kept. Every release is tested on an Android emulator before it is published.</Text>
       </ScrollView>
     </View>
   );

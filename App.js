@@ -28,6 +28,7 @@ const NAV = [['home', 'Home', 'home'], ['setups', 'Setups', 'setups'], ['search'
 class ErrorBoundary extends React.Component {
   constructor(p) { super(p); this.state = { err: null }; }
   static getDerivedStateFromError(err) { return { err }; }
+  componentDidCatch(err) { console.error('APP_RENDER_ERROR', String(err?.stack || err).slice(0, 500)); }
   render() {
     if (!this.state.err) return this.props.children;
     return (
@@ -86,7 +87,7 @@ function useMarketFeed() {
 }
 
 function Main() {
-  const [tab, setTab] = useState(process.env.EXPO_PUBLIC_AUTOTEST_Q ? 'search' : 'home'); // autotest: emulator-only builds
+  const [tab, setTab] = useState('home');
   const [page, setPage] = useState(null); // a "More" sub-page
   const [stock, setStock] = useState(null); // { A, ctx }
   const [busy, setBusy] = useState(null), [err, setErr] = useState(null);
@@ -127,6 +128,7 @@ function Main() {
       saveRecent((r) => [symbol, ...(r || []).filter((s) => s !== symbol)].slice(0, 10));
     } catch (e) {
       if (id === reqId.current) setErr(`${symbol.replace(/\.(NS|BO)$/, '')}: ${e.message}`);
+      console.warn('APP_ANALYSE_ERROR', symbol, String(e?.message || e));
     } finally {
       if (id === reqId.current) setBusy(null);
     }
@@ -150,6 +152,27 @@ function Main() {
     openPage: (p) => { setStock(null); setPage(p); setTab('more'); setMenu(false); },
     openMenu: () => setMenu(true), goTab: (t) => { setStock(null); setPage(null); setTab(t); },
   };
+  // Emulator smoke test (only in test builds made with EXPO_PUBLIC_AUTOTEST=1): visit every main screen,
+  // open a new listing (short history) and a large stock, flip through every stock tab, then report.
+  useEffect(() => {
+    if (!process.env.EXPO_PUBLIC_AUTOTEST) return;
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    (async () => {
+      const step = (m) => console.log(`AUTOTEST ${m}`);
+      await wait(12000); step('home');
+      for (const t of ['setups', 'search', 'watch', 'more', 'home']) { setTab(t); await wait(3000); step(`tab ${t}`); }
+      for (const p of ['paper', 'alerts', 'ipo', 'fo', 'holidays', 'track', 'guide', 'updates']) { setTab('more'); setPage(p); await wait(1500); step(`page ${p}`); }
+      setPage(null); setTab('home');
+      for (const sym of ['JPL.NS', 'RELIANCE.NS', 'NIFTYBEES.NS']) {
+        await runRef.current(sym); await wait(2000); step(`stock ${sym}`);
+        for (const t of ['Overview', 'Levels', 'Chart', 'Indicators', 'Global', 'News', 'Fundamentals', 'Risk', 'Data']) { setStockTab(t); await wait(1500); }
+        setStock(null); await wait(1000);
+      }
+      step('DONE');
+    })().catch((e) => console.error('AUTOTEST FAILED', String(e)));
+  }, []);
+  const runRef = useRef(run); runRef.current = run;
+
   const stockCtx = stock && {
     morning: stock.morning, isWatched,
     onToggleWatch: (A) => ctx.toggleWatch({ symbol: A.symbol, name: A.name }),
