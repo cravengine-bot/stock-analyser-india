@@ -40,19 +40,31 @@ jobs:
           disable-animations: true
           script: |
             adb install -r android/app/build/outputs/apk/release/app-release.apk
+            adb shell pm grant com.gsmurthy.stockanalyser android.permission.POST_NOTIFICATIONS || true
             adb logcat -c
             adb shell monkey -p com.gsmurthy.stockanalyser -c android.intent.category.LAUNCHER 1
-            sleep 45
-            adb shell input tap 540 2280 || true
-            sleep 3
+            sleep 40
+            adb shell wm size > /tmp/size.txt
+            adb shell screencap -p /sdcard/s1.png && adb pull /sdcard/s1.png /tmp/s1_home.png
+            W=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); WX=${W%x*}; HY=${W#*x}
+            adb shell input tap $((WX/2)) $((HY - HY/30)) || true
+            sleep 4
+            adb shell screencap -p /sdcard/s2.png && adb pull /sdcard/s2.png /tmp/s2_search.png
+            adb shell input tap $((WX/2)) $((HY*21/100))
+            sleep 1
+            adb shell input text jpl
+            sleep 8
+            adb shell screencap -p /sdcard/s3.png && adb pull /sdcard/s3.png /tmp/s3_typed.png
+            adb shell input keyevent 66
+            sleep 50
+            adb shell screencap -p /sdcard/s4.png && adb pull /sdcard/s4.png /tmp/s4_after.png
             adb logcat -d > /tmp/logcat.txt || true
-            adb shell screencap -p /sdcard/s.png && adb pull /sdcard/s.png /tmp/screen.png || true
             adb shell pidof com.gsmurthy.stockanalyser > /tmp/pid.txt || echo "NOT RUNNING" > /tmp/pid.txt
       - name: Save results
         if: always()
         run: |
-          mkdir -p /tmp/out && cp /tmp/logcat.txt /tmp/screen.png /tmp/pid.txt /tmp/out/ 2>/dev/null || true
-          grep -E "FATAL|AndroidRuntime|ReactNativeJS|Exception|Error|expo" /tmp/logcat.txt | head -400 > /tmp/out/errors.txt || true
+          mkdir -p /tmp/out && cp /tmp/logcat.txt /tmp/s*.png /tmp/pid.txt /tmp/size.txt /tmp/out/ 2>/dev/null || true
+          grep -E "FATAL|AndroidRuntime|ReactNativeJS|Exception|Error|expo|ReactNative" /tmp/logcat.txt | head -400 > /tmp/out/errors.txt || true
           git config user.name test-bot && git config user.email test-bot@users.noreply.github.com
           git fetch origin ab-results:ab-results && git worktree add /tmp/res ab-results
           cd /tmp/res && D="emu-${GITHUB_SHA::7}"; mkdir -p $D && cp /tmp/out/* $D/
