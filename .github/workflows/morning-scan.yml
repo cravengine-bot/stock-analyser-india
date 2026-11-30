@@ -20,9 +20,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Get previous results (data branch)
+      - name: Get previous results
+        env:
+          DATA_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
         run: |
-          git fetch origin data:data 2>/dev/null && git worktree add out data || (mkdir -p out && cd out && git init -q && git checkout -q -b data)
+          if [ -n "$DATA_TOKEN" ]; then
+            # Results go to the small PUBLIC data repo; this code repo stays private
+            URL="https://x-access-token:${DATA_TOKEN}@github.com/cravengine-bot/stock-analyser-data.git"
+            git clone -q "$URL" out 2>/dev/null || { mkdir -p out && cd out && git init -q && git remote add origin "$URL" && cd ..; }
+            cd out && git checkout -q -B main
+            # First run after the move: carry over the track-record history from the old data branch
+            if [ ! -f history.json ] && git -C .. fetch -q origin data 2>/dev/null; then git -C .. show FETCH_HEAD:history.json > history.json 2>/dev/null || rm -f history.json; fi
+          else
+            git fetch origin data:data 2>/dev/null && git worktree add out data || (mkdir -p out && cd out && git init -q && git checkout -q -b data)
+          fi
       - name: Bundle scanner
         run: npx --yes esbuild@0.24.0 scripts/scan.mjs --bundle --platform=node --format=esm --outfile=/tmp/scan.mjs --log-level=warning
       - name: Check data sources
@@ -33,11 +44,18 @@ jobs:
           curl -s -o /dev/null -w '%{http_code} NSE MCP\n' -X POST -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' https://mcp.nseindia.in/cmmkt/mcp || true
       - name: Run scan
         run: node /tmp/scan.mjs out
-      - name: Publish results to the data branch
+      - name: Publish results
         working-directory: out
+        env:
+          DATA_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
         run: |
           git config user.name "stock-scan-bot"
           git config user.email "stock-scan-bot@users.noreply.github.com"
-          git add latest.json history.json
+          if [ -n "$DATA_TOKEN" ] && [ ! -f README.md ]; then
+            printf '# Stock Analyser India: data feed\n\nDaily morning scan results (latest.json, history.json) and Android APK releases.\nRules-based technical setups for education and research, not investment advice.\n' > README.md
+          fi
+          git add -A
           git commit -q -m "Scan $(date -u +%Y-%m-%dT%H:%MZ)" || echo "no changes"
-          if git remote | grep -q origin; then git push -q origin data; else git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" && git push -q -u origin data; fi
+          if [ -n "$DATA_TOKEN" ]; then git push -q origin main
+          elif git remote | grep -q origin; then git push -q origin data
+          else git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" && git push -q -u origin data; fi
