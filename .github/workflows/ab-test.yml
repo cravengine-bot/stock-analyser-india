@@ -1,10 +1,14 @@
 name: Engine A/B test (v3 vs v4)
 on:
   workflow_dispatch:
+  push:
+    paths: ['scripts/ab.mjs', 'src/engine/signals4.js', 'src/engine/strategy.js', '.github/workflows/ab-test.yml']
+permissions:
+  contents: write
 jobs:
   ab:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -12,7 +16,11 @@ jobs:
           node-version: 22
       - run: npx --yes esbuild@0.24.0 scripts/ab.mjs --bundle --platform=node --format=esm --outfile=/tmp/ab.mjs --log-level=warning
       - run: node /tmp/ab.mjs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ab-result
-          path: ab-result.json
+      - name: Save result to ab-results branch
+        run: |
+          cp ab-result.json /tmp/r.json
+          git config user.name ab-bot && git config user.email ab-bot@users.noreply.github.com
+          git fetch origin ab-results:ab-results 2>/dev/null && git checkout -q ab-results || git checkout -q --orphan ab-results
+          git rm -rq --cached . 2>/dev/null || true
+          cp /tmp/r.json "result-${GITHUB_SHA::7}.json"
+          git add result-*.json && git commit -qm "A/B ${GITHUB_SHA::7}" && git push -q origin ab-results
