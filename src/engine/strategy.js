@@ -153,13 +153,10 @@ export function intradayPlanFrom(sc, rng, atr, price) {
       note: `Bullish setup (${sc.checks.filter((x) => x.s > 0).length}/${sc.checks.length} checks agree). Buy near ₹${entry}; only if the first 15-min candle holds above ₹${r2(C.BC)}. Stop ₹${stop}.` };
   }
   if (sc.dir < 0) {
-    const entry = r2(clamp(C.BC, rng.low + 0.45 * span, rng.high - 0.15 * span));
-    const risk = clamp(Math.max(C.TC, rng.high) + 0.1 * atr - entry, 0.3 * atr, 0.6 * atr);
-    const stop = r2(entry + risk);
-    const t1 = r2(Math.min(entry - 1.5 * risk, Math.max(rng.low, entry - 2.5 * risk)));
-    const t2 = r2(Math.min(t1 - 0.5 * risk, Math.max(Math.min(rng.wideLow, C.S2), entry - 3.5 * risk)));
-    return { ...base, side: 'SELL', headline: 'Sell on rise to CPR / resistance (intraday short)', entry, entryZone: [r2(entry - 0.1 * atr), r2(entry + 0.1 * atr)], stop, targets: [t1, t2], rr: (entry - t1) / risk,
-      note: `Bearish setup (${sc.checks.filter((x) => x.s < 0).length}/${sc.checks.length} checks agree). Short near ₹${entry} only if price fails to hold above ₹${r2(C.TC)}. Stop ₹${stop}.` };
+    // Intraday shorts were removed: a bearish read now means "don't buy today"
+    const reclaim = r2(Math.max(C.TC, rng.high * 0.5 + rng.low * 0.5) + 0.1 * atr);
+    return { ...base, side: 'AVOID', headline: 'Avoid buying today', entry: null, stop: null, targets: [], rr: null, trigger: reclaim,
+      note: `Bearish intraday read (${sc.checks.filter((x) => x.s < 0).length}/${sc.checks.length} checks negative, quality ${sc.quality.toFixed(0)}). Don't buy today; only reconsider if price climbs back above ₹${reclaim} and holds for 30 minutes.` };
   }
   return { ...base, side: 'NO TRADE', headline: 'No high-quality intraday setup', entry: null, stop: null, targets: [], rr: null,
     breakoutUp: r2(rng.high + 0.1 * atr), breakdown: r2(rng.low - 0.1 * atr),
@@ -268,7 +265,7 @@ function summarise(trades, extra = {}) {
  * Daily bars can't show whether the stop or the target came first, so a day that touched
  * both is counted as a LOSS (conservative).
  */
-export function backtestIntraday(bars, I, { days = 500, scorer, longOnly = false, keepList = false } = {}) {
+export function backtestIntraday(bars, I, { days = 500, scorer, longOnly = true, keepList = false, variant } = {}) {
   const ev = ewmaVariance(bars);
   const trades = [];
   let signals = 0;
@@ -277,8 +274,10 @@ export function backtestIntraday(bars, I, { days = 500, scorer, longOnly = false
     const sc = scorer ? scorer(i) : intradayScore(bars, I, i);
     if (!sc.dir || (longOnly && sc.dir < 0)) continue;
     signals++;
-    const plan = intradayPlanFrom(sc, fastRange(bars, I, i, ev), I.atr[i], bars[i].c);
+    let plan = intradayPlanFrom(sc, fastRange(bars, I, i, ev), I.atr[i], bars[i].c);
     const d = bars[i + 1];
+    if (variant && plan.side === 'BUY') plan = variant(plan, bars, I, i, d);
+    if (!plan) continue;
     const { entry, stop } = plan, t1 = plan.targets[0];
     const R = Math.abs(entry - stop);
     let r = null, hit = 'close';
@@ -287,7 +286,7 @@ export function backtestIntraday(bars, I, { days = 500, scorer, longOnly = false
       const fill = Math.min(entry, d.o);
       if (fill <= stop) continue; // gapped through the stop — no trade
       if (d.l <= stop) { r = (stop - fill) / R; hit = 'SL'; }
-      else if (d.h >= t1) { r = (t1 - fill) / R; hit = 'T1'; }
+      else if (t1 != null && d.h >= t1) { r = (t1 - fill) / R; hit = 'T1'; }
       else r = (d.c - fill) / R;
     } else {
       if (d.h < entry) continue;
