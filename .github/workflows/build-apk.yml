@@ -106,7 +106,8 @@ jobs:
           grep -q "FATAL EXCEPTION" /tmp/logcat.txt && grep -A3 "FATAL EXCEPTION" /tmp/logcat.txt | grep -q "com.gsmurthy.stockanalyser" && { echo "::error::Android crash"; grep -A20 "FATAL EXCEPTION" /tmp/logcat.txt | head -30; FAIL=1; }
           grep -q "FabricUIManager: Exception" /tmp/logcat.txt && { echo "::error::A screen failed to draw"; grep -A3 "FabricUIManager: Exception" /tmp/logcat.txt | head -10; FAIL=1; }
           if grep -q "APP_RENDER_ERROR" /tmp/logcat.txt; then
-            grep "APP_RENDER_ERROR\|AUTOTEST" /tmp/logcat.txt | sed 's/^.*ReactNativeJS: //' | head -20 | while read -r l; do echo "::error::${l:0:900}"; done
+            echo "::error::last step: $(grep AUTOTEST /tmp/logcat.txt | tail -1 | sed 's/^.*ReactNativeJS: //')"
+            grep "APP_RENDER_ERROR" /tmp/logcat.txt | sed 's/^.*ReactNativeJS: //' | sort -u | head -6 | while read -r l; do echo "::error::${l:0:1000}"; done
             FAIL=1
           fi
           grep "APP_ANALYSE_ERROR" /tmp/logcat.txt | sed 's/^.*ReactNativeJS: //' | head -5 | while read -r l; do echo "::warning::${l:0:500}"; done
