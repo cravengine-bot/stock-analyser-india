@@ -3,8 +3,6 @@ on:
   schedule:
     - cron: '50 1 * * 1-5'   # 07:20 IST, Mon–Fri — GitHub often starts late; results usually ready ~8:00 AM. NSE holidays are skipped by the script.
   workflow_dispatch:
-  push:
-    paths: ['scripts/scan.mjs', 'scripts/archives.mjs', '.github/workflows/morning-scan.yml']
 
 permissions:
   contents: write
