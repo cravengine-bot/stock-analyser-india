@@ -1,0 +1,143 @@
+import React from 'react';
+import { Pressable, RefreshControl, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { TopBar, useApp } from '../appctx';
+import { Icon } from '../components/Icons';
+import { upcomingHolidays } from '../engine/holidays';
+import { CUE_SYMBOLS } from '../engine/morning';
+import { C, dayName, fmt, inr, signed, tone } from '../theme';
+import { Card, heat, LiveLabel, PickCard, Row, styles } from './Stock';
+
+export const scanLine = (D) => {
+  if (!D) return '';
+  const gen = new Date(D.generatedAt);
+  return `Setups for ${dayName(D.session)} · scanned ${gen.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}, ${gen.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} · ${D.analysed} ${D.universe} stocks`;
+};
+
+export function HomeScreen() {
+  const { feed, run, openMenu, goTab, openPage } = useApp();
+  const { D, N, M: MD, cues, coms, loading, updated, st, rawErr, reload } = feed;
+  const { width } = useWindowDimensions();
+  const M = D?.market, mood = N?.mood || M?.mood;
+  const sectors = N?.sectors?.length ? N.sectors : (M?.sectors || []).map((x) => ({ name: x.name.replace(/^Nifty /, ''), pct: x.d1 }));
+  const tileW = (width - 32 - 24 - 12) / 3;
+  const todayIst = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+  const fresh = D && D.session >= todayIst;
+  const pre = cues?.live || {};
+  const fii = M?.participants?.FII;
+  const hol = upcomingHolidays(todayIst, 2);
+  return (
+    <View style={{ flex: 1 }}>
+      <TopBar title="Markets" onMenu={openMenu} right={<Pressable onPress={() => goTab('search')} hitSlop={10}><Icon name="search" /></Pressable>} />
+      <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 30 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => reload(true)} tintColor={C.text} />}>
+        <LiveLabel st={st} at={updated} />
+        <Text style={[styles.small, { marginTop: 2 }]}>{D ? scanLine(D) : loading ? 'Loading today\'s setups…' : ''}</Text>
+        {D && !fresh && <Text style={[styles.small, { color: C.amber }]}>Latest available setups. The next scan runs about 7:30–8:00 AM on the next trading day.</Text>}
+        {rawErr && <Card style={{ marginTop: 8 }}><Text style={styles.muted}>Morning setups unavailable: {rawErr}</Text></Card>}
+
+        {mood?.benchmarks && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10, flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
+            {Object.entries(mood.benchmarks).map(([k, v]) => (
+              <View key={k} style={[styles.mini, { minWidth: 110, paddingVertical: 8 }]}>
+                <Text style={styles.small}>{k.replace('NIFTY ', 'Nifty ')}</Text>
+                <Text style={{ color: C.text, fontWeight: '800' }}>{fmt(v.close, 0)}</Text>
+                <Text style={{ color: tone(v.change_pct), fontWeight: '700', fontSize: 12 }}>{signed(v.change_pct)}</Text>
+              </View>
+            ))}
+          </ScrollView>
+        )}
+
+        {(M || mood) && (
+          <Card title="Market mood" style={{ marginTop: 12 }}>
+            {M && <Row k="Nifty trend" v={M.regimeLabel} color={M.regime > 0 ? C.green : M.regime < 0 ? C.red : C.amber} />}
+            {mood?.stock_breadth && <Row k="Breadth (all NSE stocks)" v={`${mood.stock_breadth.up} up · ${mood.stock_breadth.down} down`} color={mood.stock_breadth.up_pct >= 60 ? C.green : mood.stock_breadth.up_pct <= 40 ? C.red : C.amber} />}
+            {mood?.india_vix && <Row k="India VIX (fear gauge)" v={`${mood.india_vix.level.toFixed(2)}${mood.india_vix.vs_1w_ago ? ` · ${mood.india_vix.vs_1w_ago.direction} vs last week` : ''}`} color={mood.india_vix.level > 20 ? C.red : C.text} />}
+            {fii && <Row k="FII index futures" v={`${fii.indexFutLongPct}% long · ${M.participants.reading.replace('FIIs ', '')}`} color={fii.indexFutLongPct > 50 ? C.green : C.red} />}
+            {M?.nifty?.pcr != null && <Row k="Nifty put/call ratio · max pain" v={`${M.nifty.pcr} · ${fmt(M.nifty.maxPain, 0)}`} />}
+            {M?.nifty?.putWall != null && <Row k="Nifty OI support / resistance" v={`${fmt(M.nifty.putWall, 0)} / ${fmt(M.nifty.callWall, 0)}`} />}
+            {mood?.date && <Text style={styles.small}>NSE official data for {mood.date}{M?.foDate ? ` · F&O ${M.foDate}` : ''}</Text>}
+            <Pressable onPress={() => openPage('fo')}><Text style={{ color: C.blue, fontSize: 12, marginTop: 4 }}>F&O & FII details →</Text></Pressable>
+          </Card>
+        )}
+
+        {cues && (
+          <Card title="Live global cues">
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {CUE_SYMBOLS.filter(([s]) => pre[s]).map(([s, l]) => (
+                <View key={s} style={[styles.mini, { backgroundColor: heat(s === 'INR=X' ? -pre[s].changePct * 3 : pre[s].changePct) }]}>
+                  <Text style={styles.small}>{l}</Text><Text style={{ color: C.text, fontWeight: '700' }}>{signed(pre[s].changePct)}</Text>
+                </View>
+              ))}
+            </View>
+            <Text style={[styles.small, { marginTop: 6 }]}>As of {cues.at.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}. Picks are re-ranked by how strongly each stock follows these markets.</Text>
+          </Card>
+        )}
+
+        {D && (
+          <>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-end', marginTop: 8 }}>
+              <Text style={[styles.h2, { flex: 1 }]}>Best intraday buys today</Text>
+              <Pressable onPress={() => goTab('setups')}><Text style={{ color: C.blue, fontSize: 12, marginBottom: 4 }}>By price range →</Text></Pressable>
+            </View>
+            <Text style={styles.small}>Overall best across every price range · tap to open · long-press for reasons</Text>
+            {D.intraday.longs.length ? D.intraday.longs.slice(0, 6).map((p) => <PickCard key={p.sym} p={p} run={run} />) : <Text style={[styles.muted, { marginTop: 6 }]}>No buy setup passes every filter today{M?.regime <= 0 ? ' (Nifty is not in an uptrend, so intraday buys are skipped)' : ''}.</Text>}
+            <View style={{ flexDirection: 'row', alignItems: 'flex-end', marginTop: 8 }}>
+              <Text style={[styles.h2, { flex: 1 }]}>Top swing setups</Text>
+              <Pressable onPress={() => goTab('setups')}><Text style={{ color: C.blue, fontSize: 12, marginBottom: 4 }}>See all →</Text></Pressable>
+            </View>
+            {D.swing.length ? D.swing.slice(0, 3).map((p) => <PickCard key={p.sym} p={p} run={run} swing />) : <Text style={styles.muted}>No swing setups pass the filters today.</Text>}
+          </>
+        )}
+
+        {sectors.length > 0 && (
+          <Card title="Sector heatmap (last session)" style={{ marginTop: 14 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {sectors.map((x) => (
+                <View key={x.name} style={{ width: tileW, backgroundColor: heat(x.pct), borderRadius: 8, padding: 6 }}>
+                  <Text style={{ color: C.text, fontSize: 11 }} numberOfLines={1}>{x.name}</Text>
+                  <Text style={{ color: C.text, fontWeight: '800' }}>{signed(x.pct)}</Text>
+                </View>
+              ))}
+            </View>
+          </Card>
+        )}
+
+        <Text style={styles.h2}>Commodities</Text>
+        <Text style={styles.small}>International prices in ₹ (MCX usually a little higher due to import duty).</Text>
+        {!coms && <Text style={styles.muted}>Loading commodities…</Text>}
+        {(coms || []).map((c) => (
+          <Pressable key={c.sym} onPress={() => run(c.sym)} style={styles.pick}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text style={{ fontSize: 18 }}>{c.icon}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: C.text, fontWeight: '800' }}>{c.name} <Text style={styles.small}>{c.unit}</Text></Text>
+                <Text style={styles.small}>Intraday: {c.intraday.side}{c.intraday.entry ? ` @ ${fmt(c.intraday.entry)} · SL ${fmt(c.intraday.stop)}` : ''} · Swing: {c.swing.side}</Text>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={{ color: C.text, fontWeight: '700' }}>{inr(c.price, 0)}</Text>
+                <Text style={{ color: tone(c.d1), fontSize: 12 }}>{signed(c.d1)}</Text>
+              </View>
+            </View>
+          </Pressable>
+        ))}
+
+        {M?.gainers && (
+          <Card title={`${D.universe || 'Nifty'} movers (last session)`} style={{ marginTop: 14 }}>
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+              <View style={{ flex: 1 }}>{M.gainers.map((g) => <Pressable key={g.sym} onPress={() => run(`${g.sym}.NS`)}><Row k={g.sym} v={signed(g.d1)} color={C.green} /></Pressable>)}</View>
+              <View style={{ flex: 1 }}>{M.losers.map((g) => <Pressable key={g.sym} onPress={() => run(`${g.sym}.NS`)}><Row k={g.sym} v={signed(g.d1)} color={C.red} /></Pressable>)}</View>
+            </View>
+          </Card>
+        )}
+
+        {hol.length > 0 && (
+          <Pressable onPress={() => openPage('holidays')}>
+            <Card title="Upcoming NSE holidays">
+              {hol.map((h) => <Row key={h.date} k={dayName(h.date)} v={h.name} />)}
+            </Card>
+          </Pressable>
+        )}
+        <Text style={[styles.small, { marginTop: 12 }]}>Rules-based technical setups for education and research, not investment advice or a SEBI-registered recommendation. Data: NSE (official), Yahoo Finance, Google News.</Text>
+      </ScrollView>
+    </View>
+  );
+}

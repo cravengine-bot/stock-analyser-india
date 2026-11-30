@@ -19,6 +19,19 @@ function spread(levels, y, minGap = 14, topY = 0, botY = 1e9) {
   return L;
 }
 
+// Many small dots drawn as two paths (true / false colour) — far fewer native views than one Circle each
+function dotPaths(arr, n, x, y, isA, r) {
+  let a = '', b = '';
+  if (!arr) return [a, b];
+  for (let i = 0; i < Math.min(n, arr.length); i++) {
+    const v = arr[i];
+    if (!isFinite(v)) continue;
+    const seg = `M${(x(i) - r).toFixed(1)} ${(y(v) - r).toFixed(1)}h${2 * r}v${2 * r}h${-2 * r}Z`;
+    if (isA(i)) a += seg; else b += seg;
+  }
+  return [a, b];
+}
+
 function useCrosshair(count, padL, plotW) {
   const [rawIdx, setIdx] = useState(null);
   // the data length can shrink (e.g. switching 1Y → 1M); never point past the end
@@ -120,8 +133,8 @@ export function ProCandleChart({ bars, I, show = {}, levels = [], width, height 
           {cloud && <Polygon points={cloud.points} fill={cloud.color} />}
           {candlePaths.map((p, k) => p.d ? <Path key={`cp${k}`} d={p.d} fill={p.fill || 'none'} stroke={p.stroke || 'none'} strokeWidth={0.8} /> : null)}
           {series.filter((s) => s.d && pts(s.d, x, y)).map((s, k) => <Polyline key={`s${k}`} points={pts(s.d, x, y)} fill="none" stroke={s.c} strokeWidth={1.1} strokeDasharray={s.dash} />)}
-          {show.supertrend && I.st.map((v, i) => isFinite(v) && <Circle key={`st${i}`} cx={x(i)} cy={y(v)} r={1.1} fill={I.stDir[i] > 0 ? C.green : C.red} />)}
-          {show.sar && I.psar.map((v, i) => isFinite(v) && <Circle key={`ps${i}`} cx={x(i)} cy={y(v)} r={1.3} fill={v < bars[i].c ? '#a3e635' : '#fb923c'} />)}
+          {show.supertrend && dotPaths(I.st, n, x, y, (i) => I.stDir?.[i] > 0, 1.1).map((d, k) => d ? <Path key={`st${k}`} d={d} fill={k ? C.red : C.green} /> : null)}
+          {show.sar && dotPaths(I.psar, n, x, y, (i) => I.psar[i] < bars[i].c, 1.3).map((d, k) => d ? <Path key={`ps${k}`} d={d} fill={k ? '#fb923c' : '#a3e635'} /> : null)}
           {spread(visLevels.filter((lv) => isFinite(lv.price)), y, 14, top + 7, top + priceH - 7).map((lv, k) => (
             <React.Fragment key={`lv${k}`}>
               <Line x1={padL} x2={padL + plotW} y1={y(lv.price)} y2={y(lv.price)} stroke={lv.color} strokeWidth={1} strokeDasharray={lv.dash || '5,3'} />

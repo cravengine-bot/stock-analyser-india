@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import Svg, { Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Line, Path, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 import { C } from '../theme';
 
 const toPts = (vals, x, y) => vals.map((v, i) => (isFinite(v) ? `${x(i)},${y(v)}` : null)).filter(Boolean).join(' ');
@@ -46,7 +46,8 @@ export function CandleChart({ bars, overlays = [], levels = [], width, height = 
 
 export function LineChart({ data, width, height = 90, color = C.blue, bands = [], min, max, bars = false }) {
   const pad = { l: 4, r: 30, t: 6, b: 6 };
-  const f = data.filter(isFinite);
+  const f = (data || []).filter(isFinite);
+  if (!f.length) return <View style={{ height }}><Text style={{ color: C.muted, fontSize: 11 }}>Not enough data</Text></View>;
   const lo = min ?? Math.min(...f, ...bands.map((b) => b.v)), hi = max ?? Math.max(...f, ...bands.map((b) => b.v));
   const w = width - pad.l - pad.r, h = height - pad.t - pad.b;
   const x = (i) => pad.l + (i / Math.max(1, data.length - 1)) * w;
@@ -60,11 +61,18 @@ export function LineChart({ data, width, height = 90, color = C.blue, bands = []
         </React.Fragment>
       ))}
       {bars
-        ? data.map((v, i) => isFinite(v) && (
-            <Rect key={i} x={x(i) - w / data.length / 2} width={Math.max(1, (w / data.length) * 0.7)}
-              y={Math.min(y(v), y(0))} height={Math.abs(y(v) - y(0))} fill={v >= 0 ? C.green : C.red} />
-          ))
-        : <Polyline points={toPts(data, x, y)} fill="none" stroke={color} strokeWidth={1.4} />}
+        ? (() => {
+            // one path per colour instead of hundreds of rectangles (faster and stable on long periods)
+            let up = '', dn = '';
+            const bw = Math.max(1, (w / data.length) * 0.7);
+            data.forEach((v, i) => {
+              if (!isFinite(v)) return;
+              const seg = `M${(x(i) - bw / 2).toFixed(1)} ${y(0).toFixed(1)}h${bw.toFixed(1)}V${y(v).toFixed(1)}h${(-bw).toFixed(1)}Z`;
+              if (v >= 0) up += seg; else dn += seg;
+            });
+            return <>{up ? <Path d={up} fill={C.green} /> : null}{dn ? <Path d={dn} fill={C.red} /> : null}</>;
+          })()
+        : (() => { const pts = toPts(data, x, y); return pts.includes(' ') ? <Polyline points={pts} fill="none" stroke={color} strokeWidth={1.4} /> : null; })()}
     </Svg>
   );
 }

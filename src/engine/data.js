@@ -16,7 +16,7 @@ export async function searchSymbols(q) {
   const j = await getJSON(`https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=12&newsCount=0&region=IN&lang=en-IN`);
   return (j.quotes || [])
     .filter((x) => x.symbol && (x.symbol.endsWith('.NS') || x.symbol.endsWith('.BO') || x.exchange === 'NSI' || x.exchange === 'BSE'))
-    .map((x) => ({ symbol: x.symbol, name: x.longname || x.shortname || x.symbol, exch: x.symbol.endsWith('.BO') ? 'BSE' : 'NSE' }));
+    .map((x) => ({ symbol: x.symbol, name: x.longname || x.shortname || x.symbol, exch: x.symbol.endsWith('.BO') ? 'BSE' : 'NSE', type: x.quoteType === 'ETF' ? 'ETF' : 'Stock' }));
 }
 
 export async function fetchDaily(symbol, range = '3y') {

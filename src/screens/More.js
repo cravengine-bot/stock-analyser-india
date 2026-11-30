@@ -1,0 +1,324 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { checkAlerts } from '../alerts';
+import { TopBar, useApp } from '../appctx';
+import { Icon } from '../components/Icons';
+import { fetchDaily, googleNews } from '../engine/data';
+import { marketStatus, NSE_HOLIDAYS, SPECIAL_SESSIONS } from '../engine/holidays';
+import { fetchQuotes } from '../engine/quotes';
+import { charges, freshAccount, PAPER_START, useStored } from '../store';
+import { C, dayName, fmt, inr, signed, tone } from '../theme';
+import { NewListings, TrackCard } from './Setups';
+import { Badge, Card, Row, showScoreGuide, styles } from './Stock';
+
+export const MENU = [
+  ['paper', 'Paper trading', 'wallet', '₹10 lakh virtual account — practise the setups'],
+  ['alerts', 'Price alerts', 'bell', 'Notify me when a price is crossed'],
+  ['ipo', 'IPOs & new listings', 'rocket', 'Mainboard & SME, listed in the last 260 days'],
+  ['fo', 'F&O & FII data', 'chart', 'Open interest, put/call ratio, FII positioning'],
+  ['holidays', 'Market holidays', 'calendar', 'NSE trading holidays & market status'],
+  ['track', 'Track record', 'trophy', 'How the published picks actually did'],
+  ['guide', 'How setups are built', 'info', 'Score labels, rules, backtests, data sources'],
+];
+
+export function MoreScreen({ page, setPage }) {
+  const { openMenu } = useApp();
+  const back = () => setPage(null);
+  if (page === 'paper') return <PaperPage onBack={back} />;
+  if (page === 'alerts') return <AlertsPage onBack={back} />;
+  if (page === 'ipo') return <IpoPage onBack={back} />;
+  if (page === 'fo') return <FoPage onBack={back} />;
+  if (page === 'holidays') return <HolidaysPage onBack={back} />;
+  if (page === 'track') return <TrackPage onBack={back} />;
+  if (page === 'guide') return <GuidePage onBack={back} />;
+  return (
+    <View style={{ flex: 1 }}>
+      <TopBar title="More" onMenu={openMenu} />
+      <ScrollView contentContainerStyle={{ padding: 16 }}>
+        {MENU.map(([k, label, icon, sub]) => (
+          <Pressable key={k} onPress={() => setPage(k)} style={[styles.pick, { flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
+            <Icon name={icon} color={C.blue} />
+            <View style={{ flex: 1 }}><Text style={{ color: C.text, fontWeight: '700' }}>{label}</Text><Text style={styles.small}>{sub}</Text></View>
+            <Text style={{ color: C.muted }}>›</Text>
+          </Pressable>
+        ))}
+        <Text style={[styles.small, { marginTop: 16 }]}>Stock Analyser India v4 · Rules-based technical setups for education and research. Not investment advice or a SEBI-registered recommendation.</Text>
+      </ScrollView>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- paper trading
+const istToday = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+const istMins = () => { const d = new Date(Date.now() + 19800000); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
+
+function PaperPage({ onBack }) {
+  const [acct, saveAcct] = useStored('paper', null);
+  const A = acct || freshAccount();
+  const [Q, setQ] = useState({}), [loading, setLoading] = useState(false);
+  const closePos = useCallback((a, pos, price, reason) => {
+    const value = pos.qty * price, fee = charges(pos.kind, 'SELL', value);
+    const pnl = (price - pos.entry) * pos.qty - fee - (pos.fees || 0);
+    return { ...a, cash: a.cash + pos.margin + (price - pos.entry) * pos.qty - fee, positions: a.positions.filter((p) => p.id !== pos.id), history: [{ ...pos, exit: price, exitAt: Date.now(), reason, pnl }, ...a.history].slice(0, 200) };
+  }, []);
+  const refresh = useCallback(async () => {
+    if (!A.positions.length) return;
+    setLoading(true);
+    const q = await fetchQuotes([...new Set(A.positions.map((p) => p.symbol))]);
+    setQ(q);
+    // apply stops / targets / intraday square-off
+    const today = istToday(), late = istMins() >= 15 * 60 + 20;
+    let a = acct || freshAccount();
+    for (const pos of a.positions) {
+      const px = q[pos.symbol]?.price;
+      if (pos.kind === 'Intraday' && (pos.day < today || (late && pos.day === today))) {
+        let exit = px;
+        if (pos.day < today) { try { const { bars } = await fetchDaily(pos.symbol, '1mo'); exit = bars.find((b) => b.date === pos.day)?.c ?? px; } catch {} }
+        if (isFinite(exit)) a = closePos(a, pos, exit, 'Auto square-off (day close)');
+        continue;
+      }
+      if (!isFinite(px)) continue;
+      if (pos.stop && px <= pos.stop) a = closePos(a, pos, pos.stop, 'Stop-loss');
+      else if (pos.target && px >= pos.target) a = closePos(a, pos, pos.target, 'Target');
+    }
+    if (a !== acct) await saveAcct(a);
+    setLoading(false);
+  }, [acct]);
+  useEffect(() => { refresh(); }, [A.positions.length]);
+  useEffect(() => { const t = setInterval(() => marketStatus().state === 'open' && refresh(), 60e3); return () => clearInterval(t); }, [refresh]);
+  const open = A.positions.map((p) => ({ ...p, px: Q[p.symbol]?.price, pnl: Q[p.symbol]?.price != null ? (Q[p.symbol].price - p.entry) * p.qty : null }));
+  const unreal = open.reduce((s, p) => s + (p.pnl || 0), 0);
+  const equity = A.cash + open.reduce((s, p) => s + p.margin, 0) + unreal;
+  const realised = A.history.reduce((s, h) => s + h.pnl, 0);
+  const wins = A.history.filter((h) => h.pnl > 0).length;
+  const sell = (p) => Alert.alert(`Sell ${p.qty} ${p.symbol.replace(/\.(NS|BO)$/, '')}?`, p.px ? `at about ${inr(p.px)}` : 'price unavailable', [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Sell', onPress: () => p.px && saveAcct((a) => closePos(a || freshAccount(), p, p.px, 'Manual exit')) },
+  ]);
+  const reset = () => Alert.alert('Reset paper account?', 'All positions and history are cleared and cash goes back to ₹10,00,000.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Reset', style: 'destructive', onPress: () => saveAcct(freshAccount()) }]);
+  return (
+    <View style={{ flex: 1 }}>
+      <TopBar title="Paper trading" onBack={onBack} right={<Pressable onPress={reset}><Text style={{ color: C.muted, fontSize: 12 }}>Reset</Text></Pressable>} />
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 30 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={refresh} tintColor={C.text} />}>
+        <Card>
+          <Text style={styles.small}>Account value</Text>
+          <Text style={[styles.price, { fontSize: 26 }]}>{inr(equity, 0)}</Text>
+          <Text style={{ color: tone(equity - PAPER_START), fontWeight: '700' }}>{signed(equity - PAPER_START, 0, '')} ₹ ({signed((equity / PAPER_START - 1) * 100)}) since start</Text>
+          <Row k="Cash" v={inr(A.cash, 0)} />
+          <Row k="Open P&L" v={`${signed(unreal, 0, '')} ₹`} color={tone(unreal)} />
+          <Row k="Realised P&L (after charges)" v={`${signed(realised, 0, '')} ₹`} color={tone(realised)} />
+          {A.history.length > 0 && <Row k="Closed trades" v={`${A.history.length} · ${Math.round((100 * wins) / A.history.length)}% winners`} />}
+        </Card>
+        <Text style={styles.h2}>Open positions</Text>
+        {!open.length && <Text style={styles.muted}>None. Open a stock and tap “Paper trade”.</Text>}
+        {open.map((p) => (
+          <Pressable key={p.id} onPress={() => sell(p)} style={styles.pick}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text style={{ color: C.text, fontWeight: '800', flex: 1 }}>{p.symbol.replace(/\.(NS|BO)$/, '')} <Text style={styles.small}>{p.qty} @ {fmt(p.entry)}</Text></Text>
+              <Badge text={p.kind} color={p.kind === 'Intraday' ? C.amber : '#60a5fa'} />
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+              <Text style={styles.kv}>LTP {p.px ? fmt(p.px) : '…'}</Text>
+              <Text style={styles.kv}>SL {p.stop ? fmt(p.stop) : '—'}</Text>
+              <Text style={styles.kv}>Target {p.target ? fmt(p.target) : '—'}</Text>
+              <Text style={{ color: tone(p.pnl), fontWeight: '700', fontSize: 12 }}>{p.pnl != null ? `${signed(p.pnl, 0, '')} ₹` : ''}</Text>
+            </View>
+            <Text style={styles.small}>Tap to sell</Text>
+          </Pressable>
+        ))}
+        <Text style={styles.h2}>History</Text>
+        {!A.history.length && <Text style={styles.muted}>No closed trades yet.</Text>}
+        {A.history.slice(0, 40).map((h) => (
+          <View key={h.id + h.exitAt} style={[styles.row, { borderBottomWidth: 1, borderColor: C.grid }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: C.text, fontSize: 13 }}>{h.symbol.replace(/\.(NS|BO)$/, '')} · {h.kind} · {h.qty} × {fmt(h.entry)} → {fmt(h.exit)}</Text>
+              <Text style={styles.small}>{h.reason} · {new Date(h.exitAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</Text>
+            </View>
+            <Text style={{ color: tone(h.pnl), fontWeight: '700' }}>{signed(h.pnl, 0, '')} ₹</Text>
+          </View>
+        ))}
+        <Text style={[styles.small, { marginTop: 12 }]}>Virtual money. Fills use the latest quote (NSE, 1–3 min delay); charges approximate brokerage, STT, exchange fees, GST and stamp duty. Stops/targets trigger when the app sees the price cross them, so real fills could differ.</Text>
+      </ScrollView>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- alerts
+function AlertsPage({ onBack }) {
+  const [alerts, saveAlerts] = useStored('alerts', []);
+  const [busy, setBusy] = useState(false);
+  const L = alerts || [];
+  const del = (a) => saveAlerts((l) => l.filter((x) => x.id !== a.id));
+  return (
+    <View style={{ flex: 1 }}>
+      <TopBar title="Price alerts" onBack={onBack} right={<Pressable onPress={async () => { setBusy(true); await checkAlerts({ force: true }); setBusy(false); }}><Text style={{ color: C.blue, fontSize: 12 }}>{busy ? 'Checking…' : 'Check now'}</Text></Pressable>} />
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 30 }}>
+        {!L.length && <Card><Text style={styles.muted}>No alerts. Open a stock and tap 🔔 to add one.</Text></Card>}
+        {L.map((a) => (
+          <Pressable key={a.id} onLongPress={() => del(a)} style={[styles.pick, { opacity: a.triggered ? 0.65 : 1 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text style={{ color: C.text, fontWeight: '800', flex: 1 }}>{a.symbol.replace(/\.(NS|BO)$/, '')} {a.op === 'above' ? '↑ above' : '↓ below'} {inr(a.price)}</Text>
+              <Badge text={a.triggered ? 'Triggered' : 'Active'} color={a.triggered ? C.green : C.amber} />
+            </View>
+            <Text style={styles.small}>{a.triggered ? `Hit ${inr(a.triggered.price)} on ${new Date(a.triggered.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : a.last ? `Last seen ${inr(a.last)}` : 'Waiting for the first check'} · long-press to delete</Text>
+          </Pressable>
+        ))}
+        {L.some((a) => a.triggered) && <Pressable onPress={() => saveAlerts((l) => l.filter((x) => !x.triggered))}><Text style={{ color: C.blue, marginTop: 10 }}>Clear triggered alerts</Text></Pressable>}
+        <Text style={[styles.small, { marginTop: 12 }]}>Checked every minute while the app is open during market hours, and about every 15 minutes in the background. On Samsung phones, set Settings → Apps → Stock Analyser India → Battery → Unrestricted for reliable background alerts.</Text>
+      </ScrollView>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- IPOs & new listings
+function IpoPage({ onBack }) {
+  const { feed, run } = useApp();
+  const [news, setNews] = useState(null);
+  useEffect(() => {
+    Promise.all([googleNews('IPO opens for subscription NSE', 10), googleNews('SME IPO subscription NSE Emerge', 10)])
+      .then(([a, b]) => { const seen = new Set(); setNews([...a, ...b].filter((x) => (seen.has(x.title) ? false : seen.add(x.title))).sort((x, y) => (y.time || 0) - (x.time || 0)).slice(0, 15)); })
+      .catch(() => setNews([]));
+  }, []);
+  const D = feed.D, listings = feed.M?.listings || [];
+  return (
+    <View style={{ flex: 1 }}>
+      <TopBar title="IPOs & new listings" onBack={onBack} />
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 30 }}>
+        <Text style={styles.h2}>Recently listed — with analysis</Text>
+        {D ? <NewListings D={D} run={run} /> : <Text style={styles.muted}>Loading…</Text>}
+        {listings.length > 0 && (
+          <Card title={`All NSE listings in the last year (${listings.length})`} style={{ marginTop: 14 }}>
+            {listings.slice(0, 40).map((l) => (
+              <Pressable key={l.sym} onPress={() => run(`${l.sym}.NS`)}><Row k={`${l.sym} · ${l.board}`} v={dayName(l.listed)} /></Pressable>
+            ))}
+          </Card>
+        )}
+        <Text style={styles.h2}>Open & upcoming IPOs (news)</Text>
+        <Text style={styles.small}>There is no free official feed of open IPOs, so these are the latest news headlines. Always check the issue details on NSE/BSE or your broker before applying.</Text>
+        {news === null && <Text style={styles.muted}>Loading headlines…</Text>}
+        {(news || []).map((a, i) => (
+          <Pressable key={i} onPress={() => a.link && Linking.openURL(a.link)} style={styles.news}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: C.text }}>{a.title}</Text>
+              <Text style={styles.small}>{a.source}{a.time ? ` · ${new Date(a.time).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</Text>
+            </View>
+          </Pressable>
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- F&O & FII
+function FoPage({ onBack }) {
+  const { feed, run } = useApp();
+  const M = feed.M, P = M?.participants || feed.D?.market?.participants;
+  const rows = useMemo(() => Object.entries(M?.fo?.bySymbol || {}).filter(([k, v]) => v.b && !/NIFTY|SENSEX|BANKEX/.test(k)), [M]);
+  const top = (b) => rows.filter(([, v]) => v.b === b).sort((a, z) => Math.abs(z[1].oi) - Math.abs(a[1].oi)).slice(0, 8);
+  const idx = (k) => M?.fo?.bySymbol?.[k];
+  return (
+    <View style={{ flex: 1 }}>
+      <TopBar title="F&O & FII data" onBack={onBack} sub={M?.fo?.date ? `NSE F&O bhavcopy · ${dayName(M.fo.date)}` : ''} />
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 30 }}>
+        {!M && <Text style={styles.muted}>Loading… (published with the morning scan)</Text>}
+        {P && (
+          <Card title={`Who is positioned how (index futures) · ${P.date ? dayName(P.date) : ''}`}>
+            {['FII', 'DII', 'PRO', 'CLIENT'].filter((k) => P[k]).map((k) => (
+              <Row key={k} k={{ FII: 'Foreign institutions (FII)', DII: 'Domestic institutions (DII)', PRO: 'Proprietary traders', CLIENT: 'Retail & other clients' }[k]} v={`${P[k].indexFutLongPct}% long · net ${P[k].indexFutNet > 0 ? '+' : ''}${P[k].indexFutNet.toLocaleString('en-IN')}`} color={P[k].indexFutLongPct > 50 ? C.green : C.red} />
+            ))}
+            {P.reading && <Text style={[styles.small, { marginTop: 4 }]}>{P.reading}. FII index-futures positioning is a widely watched gauge of foreign money's short-term view.</Text>}
+          </Card>
+        )}
+        {['NIFTY', 'BANKNIFTY', 'FINNIFTY'].filter(idx).map((k) => (
+          <Card key={k} title={`${k} options (expiry ${idx(k).exp || ''})`}>
+            <Row k="Put/Call ratio (OI)" v={`${idx(k).pcr}`} color={idx(k).pcr > 1.2 ? C.green : idx(k).pcr < 0.7 ? C.red : C.text} />
+            <Row k="Max pain" v={fmt(idx(k).mp, 0)} />
+            <Row k="Biggest put OI (support)" v={fmt(idx(k).pw, 0)} color={C.green} />
+            <Row k="Biggest call OI (resistance)" v={fmt(idx(k).cw, 0)} color={C.red} />
+          </Card>
+        ))}
+        {[['Long build-up', C.green, 'price ↑ and open interest ↑ — fresh buying'], ['Short covering', '#a3e635', 'price ↑, OI ↓ — shorts exiting'], ['Short build-up', C.red, 'price ↓ and OI ↑ — fresh selling'], ['Long unwinding', C.amber, 'price ↓, OI ↓ — longs exiting']].map(([b, col, why]) => top(b).length > 0 && (
+          <Card key={b} title={b}>
+            <Text style={[styles.small, { marginBottom: 4 }]}>{why}</Text>
+            {top(b).map(([s, v]) => <Pressable key={s} onPress={() => run(`${s}.NS`)}><Row k={s} v={`OI ${signed(v.oi)} · PCR ${v.pcr ?? '—'}`} color={col} /></Pressable>)}
+          </Card>
+        ))}
+        <Text style={styles.small}>Source: NSE's official end-of-day F&O bhavcopy and participant-wise open interest files. Updated once a day with the morning scan.</Text>
+      </ScrollView>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- holidays
+function HolidaysPage({ onBack }) {
+  const st = marketStatus(), today = istToday();
+  return (
+    <View style={{ flex: 1 }}>
+      <TopBar title="Market holidays" onBack={onBack} />
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 30 }}>
+        <Card title="Right now">
+          <Row k="NSE" v={st.state === 'open' ? 'Open' : st.state === 'pre-open' ? 'Pre-open' : 'Closed'} color={st.state === 'open' ? C.green : C.amber} />
+          <Text style={styles.small}>{st.reason}{st.next ? ` · next session ${dayName(st.next)}` : ''}</Text>
+        </Card>
+        <Card title="NSE trading holidays 2026 (equity & F&O)">
+          {Object.entries(NSE_HOLIDAYS).map(([d, n]) => <Row key={d} k={dayName(d)} v={n} color={d < today ? C.muted : C.text} />)}
+        </Card>
+        {Object.keys(SPECIAL_SESSIONS).length > 0 && <Card title="Special sessions">{Object.entries(SPECIAL_SESSIONS).map(([d, n]) => <Row key={d} k={dayName(d)} v={n} />)}</Card>}
+        <Text style={styles.small}>From NSE circulars. The morning scan skips these days automatically. The 2027 list will be added when NSE publishes it.</Text>
+      </ScrollView>
+    </View>
+  );
+}
+
+function TrackPage({ onBack }) {
+  const { feed } = useApp();
+  return (
+    <View style={{ flex: 1 }}>
+      <TopBar title="Track record" onBack={onBack} />
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 30 }}>
+        {feed.D ? <TrackCard D={feed.D} full /> : <Text style={styles.muted}>Loading…</Text>}
+      </ScrollView>
+    </View>
+  );
+}
+
+function GuidePage({ onBack }) {
+  const { feed } = useApp();
+  const B = ({ children }) => <Text style={styles.bullet}>• {children}</Text>;
+  return (
+    <View style={{ flex: 1 }}>
+      <TopBar title="How setups are built" onBack={onBack} />
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 30 }}>
+        <Card title="1 · Data">
+          <B>NSE official data: daily candles (bhavcopy), live quotes, indices, breadth, India VIX, corporate actions.</B>
+          <B>NSE end-of-day archives: delivery %, F&O open interest, participant OI (FII/DII), bulk & block deals, index lists, new listings.</B>
+          <B>Yahoo Finance: 5-minute candles, global markets, fundamentals. Google News: headlines and catalysts. AMFI: mutual fund NAVs.</B>
+        </Card>
+        <Card title="2 · Setup quality score">
+          <B>About 15–20 checks in 5 groups: Trend (EMA 21/50, Supertrend, market structure, ADX), Momentum (MACD, RSI, divergence, squeeze, strength vs Nifty), Levels (CPR, closing strength, VWAP, volume profile, anchored VWAP), Volume (volume, delivery %), Intraday (15-min chart, opening range).</B>
+          <B>Each group is averaged first, so similar indicators can't outvote the rest. The score = how strongly and how consistently the groups agree.</B>
+          <B>70–100 Strong · 55–69 Moderate · below 55 Weak (no trade).</B>
+          <Pressable onPress={showScoreGuide}><Text style={{ color: C.blue, marginTop: 4 }}>Show the score guide</Text></Pressable>
+        </Card>
+        <Card title="3 · Intraday (buy only)">
+          <B>Entry: a dip to the central pivot range (CPR) / support zone, confirmed by the first 15-minute candle. Stop: 0.3–0.6 ATR below. Target 1: at least 1.5× the risk.</B>
+          <B>Filters: quality ≥ 62, Nifty above a rising 20-day average, a positive backtest on that stock, no bad news, no split/bonus ex-date, and no F&O short build-up.</B>
+          <B>Honest note: across 97 Nifty stocks over about 2.5 years, these long-only rules were roughly break-even overall (the old short trades were where most of the edge was). That's why each stock must also show a positive backtest of its own, and why the track record is published.</B>
+        </Card>
+        <Card title="4 · Swing (days to weeks)">
+          <B>70% technicals (weekly trend, 50/200-day trend, Ichimoku, relative strength, market structure, divergence, volume profile, delivery trend, F&O build-up, bulk deals) + 30% sentiment (news, catalysts, global cues, fundamentals).</B>
+          <B>Entry on a pullback to the 21-day EMA or a breakout above the 20-day high; stop 1.5–3 ATR; hold up to 15 sessions. Paused around quarterly results.</B>
+          <B>v4 beat v3 in testing on 97 stocks (average +0.065R vs +0.052R per trade, profit factor 1.16 vs 1.12) in both the older and newer halves of the data.</B>
+        </Card>
+        <Card title="5 · Ranking & groups">
+          <Text style={styles.bullet}>{feed.D?.method || ''}</Text>
+          <B>Picks are grouped by share price (under ₹500, ₹500–1,000, ₹1,000–2,000, ₹2,000–5,000, above ₹5,000), up to 6 each, plus the overall best.</B>
+        </Card>
+        <Card title="6 · Backtests">
+          <B>Every plan is replayed on that stock's past daily candles with no look-ahead. If a day touched both the stop and the target, it counts as a stop. Gaps past the stop are skipped.</B>
+        </Card>
+        <Text style={styles.small}>For education and research. Not investment advice. Markets carry risk; size positions so a stop-loss hit is affordable.</Text>
+      </ScrollView>
+    </View>
+  );
+}
