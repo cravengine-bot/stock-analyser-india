@@ -5,11 +5,11 @@ on:
   push:
     branches: [main]
     paths: ['App.js', 'src/**']
+  workflow_dispatch:
 
 concurrency:
   group: ota-update
   cancel-in-progress: true
-  workflow_dispatch:
 
 jobs:
   update:
