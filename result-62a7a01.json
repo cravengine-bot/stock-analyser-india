@@ -1,0 +1,138 @@
+{
+  "stocks": 46,
+  "errors": [
+    "TRENT: NSE HTTP 403",
+    "ULTRACEMCO: NSE HTTP 403",
+    "WIPRO: NSE HTTP 403",
+    "ADANIENSOL: NSE HTTP 403",
+    "ADANIPOWER: NSE HTTP 403",
+    "AMBUJACEM: NSE HTTP 403",
+    "BAJAJHLDNG: NSE HTTP 403",
+    "BPCL: NSE HTTP 403",
+    "BANKBARODA: NSE HTTP 403",
+    "BOSCHLTD: NSE HTTP 403"
+  ],
+  "short": [
+    "TMPV:269"
+  ],
+  "from": "2024-04-09",
+  "mid": "2025-08-01",
+  "to": "2026-11-27",
+  "results": {
+    "i3": {
+      "all": {
+        "trades": 15195,
+        "winRate": 45,
+        "avgR": 0.045,
+        "pf": 1.12,
+        "totalR": 684.4
+      },
+      "older": {
+        "trades": 7437,
+        "winRate": 46.6,
+        "avgR": 0.072,
+        "pf": 1.2,
+        "totalR": 539
+      },
+      "newer": {
+        "trades": 7758,
+        "winRate": 43.5,
+        "avgR": 0.019,
+        "pf": 1.05,
+        "totalR": 145.4
+      }
+    },
+    "i3long": {
+      "all": {
+        "trades": 7916,
+        "winRate": 43.3,
+        "avgR": 0.001,
+        "pf": 1,
+        "totalR": 10.2
+      },
+      "older": {
+        "trades": 3991,
+        "winRate": 44.6,
+        "avgR": 0.025,
+        "pf": 1.07,
+        "totalR": 100.2
+      },
+      "newer": {
+        "trades": 3925,
+        "winRate": 41.9,
+        "avgR": -0.023,
+        "pf": 0.94,
+        "totalR": -90
+      }
+    },
+    "i4long": {
+      "all": {
+        "trades": 7110,
+        "winRate": 43.5,
+        "avgR": 0.005,
+        "pf": 1.01,
+        "totalR": 35.3
+      },
+      "older": {
+        "trades": 3602,
+        "winRate": 44.6,
+        "avgR": 0.025,
+        "pf": 1.07,
+        "totalR": 89.2
+      },
+      "newer": {
+        "trades": 3508,
+        "winRate": 42.3,
+        "avgR": -0.015,
+        "pf": 0.96,
+        "totalR": -53.9
+      }
+    },
+    "s3": {
+      "all": {
+        "trades": 843,
+        "winRate": 47,
+        "avgR": 0.08,
+        "pf": 1.19,
+        "totalR": 67.5
+      },
+      "older": {
+        "trades": 422,
+        "winRate": 48.3,
+        "avgR": 0.113,
+        "pf": 1.29,
+        "totalR": 47.6
+      },
+      "newer": {
+        "trades": 421,
+        "winRate": 45.6,
+        "avgR": 0.047,
+        "pf": 1.11,
+        "totalR": 20
+      }
+    },
+    "s4": {
+      "all": {
+        "trades": 775,
+        "winRate": 48.3,
+        "avgR": 0.099,
+        "pf": 1.25,
+        "totalR": 76.6
+      },
+      "older": {
+        "trades": 388,
+        "winRate": 49,
+        "avgR": 0.141,
+        "pf": 1.37,
+        "totalR": 54.7
+      },
+      "newer": {
+        "trades": 387,
+        "winRate": 47.5,
+        "avgR": 0.056,
+        "pf": 1.13,
+        "totalR": 21.9
+      }
+    }
+  }
+}
