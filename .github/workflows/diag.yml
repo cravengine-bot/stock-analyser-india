@@ -1,0 +1,25 @@
+name: Data source check
+on: workflow_dispatch
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check official data files
+        run: |
+          UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'
+          D=27112026; DI=20261127
+          for u in \
+            "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_${D}.csv" \
+            "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_${DI}_F_0000.csv.zip" \
+            "https://nsearchives.nseindia.com/content/nsccl/fao_participant_oi_${D}.csv" \
+            "https://nsearchives.nseindia.com/content/equities/bulk.csv" \
+            "https://nsearchives.nseindia.com/content/equities/block.csv" \
+            "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv" \
+            "https://nsearchives.nseindia.com/content/equities/eq_etfseclist.csv" \
+            "https://nsearchives.nseindia.com/content/indices/ind_nifty200list.csv" \
+            "https://nsearchives.nseindia.com/content/indices/ind_nifty500list.csv" \
+            "https://www.amfiindia.com/spages/NAVAll.txt" \
+            "https://api.mfapi.in/mf/search?q=parag" ; do
+            code=$(curl -s -L -o /tmp/f -w '%{http_code}' -A "$UA" --max-time 25 "$u"); size=$(stat -c %s /tmp/f 2>/dev/null)
+            echo "$code $size $u"; head -c 300 /tmp/f | tr -d '\000' | head -3; echo; echo ---
+          done
