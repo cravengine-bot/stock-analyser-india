@@ -47,10 +47,10 @@ jobs:
             adb shell wm size > /tmp/size.txt
             adb shell screencap -p /sdcard/s1.png && adb pull /sdcard/s1.png /tmp/s1_home.png
             W=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); WX=${W%x*}; HY=${W#*x}
-            adb shell input tap $((WX/2)) $((HY - HY/30)) || true
+            adb shell input tap $((WX/2)) $((HY*600/640)) || true
             sleep 4
             adb shell screencap -p /sdcard/s2.png && adb pull /sdcard/s2.png /tmp/s2_search.png
-            adb shell input tap $((WX/2)) $((HY*21/100))
+            adb shell input tap $((WX/2)) $((HY*150/640))
             sleep 1
             adb shell input text jpl
             sleep 8
