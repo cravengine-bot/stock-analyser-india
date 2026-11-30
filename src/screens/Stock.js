@@ -16,6 +16,8 @@ export const POPULAR = ['RELIANCE', 'TCS', 'HDFCBANK', 'INFY', 'ICICIBANK', 'SBI
 const TABS = ['Overview', 'Levels', 'Chart', 'Indicators', 'Global', 'News', 'Fundamentals', 'Risk', 'Data'];
 const PERIODS = [['1M', 22], ['3M', 64], ['6M', 126], ['1Y', 250]];
 
+// Safe number formatting: never throws on null / undefined / NaN
+export const fx = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : '—');
 export const heat = (v) => {
   if (!isFinite(v)) return C.card2;
   const a = Math.min(1, Math.abs(v) / 2.5);
@@ -59,7 +61,7 @@ export function PickCard({ p, run, swing }) {
         <Text style={styles.kv}>Entry <Text style={{ color: '#60a5fa' }}>{fmt(p.entry)}</Text></Text>
         <Text style={styles.kv}>Stop <Text style={{ color: '#f97316' }}>{fmt(p.stop)}</Text></Text>
         <Text style={styles.kv}>T1 <Text style={{ color: '#a3e635' }}>{fmt(p.targets?.[0])}</Text></Text>
-        <Text style={styles.kv}>R:R <Text style={{ color: C.text }}>{p.rr?.toFixed(1)}</Text></Text>
+        <Text style={styles.kv}>R:R <Text style={{ color: C.text }}>{fx(p.rr, 1)}</Text></Text>
       </View>
       <Text style={[styles.small, { marginTop: 4 }]} numberOfLines={open ? 6 : 2}>
         {swing ? `Tech ${Math.round(p.tech)} · Sentiment ${Math.round(p.sentiment)} · ` : ''}
@@ -258,7 +260,7 @@ export function PlanCard({ plan, compact, bt }) {
       {plan.entry != null && <Row k="Entry" v={plan.entryZone ? `${inr(plan.entryZone[0])} – ${inr(plan.entryZone[1])}` : inr(plan.entry)} color="#60a5fa" />}
       {plan.stop != null && <Row k={plan.side === 'AVOID' ? 'Exit / stop for holders' : 'Stop-loss'} v={inr(plan.stop)} color="#f97316" />}
       {plan.targets?.map((t, i) => <Row key={i} k={`Target ${i + 1}`} v={inr(t)} color="#a3e635" />)}
-      {plan.rr != null && <Row k="Reward : risk (to T1)" v={`${plan.rr.toFixed(1)} : 1`} color={plan.rr >= 1.5 ? C.green : C.amber} />}
+      {plan.rr != null && <Row k="Reward : risk (to T1)" v={`${fx(plan.rr, 1)} : 1`} color={plan.rr >= 1.5 ? C.green : C.amber} />}
       {plan.trigger != null && <Row k="Trend-change trigger (close above)" v={inr(plan.trigger)} />}
       {plan.breakoutUp != null && !compact && <Row k="Breakout above / breakdown below" v={`${inr(plan.breakoutUp)} / ${inr(plan.breakdown)}`} />}
       {plan.cpr && !compact && <Row k={`CPR${plan.narrowCpr ? ' (narrow → trending day likely)' : ''}`} v={`${fmt(plan.cpr.BC)} – ${fmt(plan.cpr.TC)}`} />}
@@ -302,8 +304,8 @@ function ModelsCard({ R }) {
       {rows.map(([k, m]) => (
         <View key={k} style={styles.row}>
           <Text style={{ flex: 2, color: k === best ? C.green : C.text, fontWeight: k === best ? '800' : '400', fontSize: 12 }}>{k}{k === best ? ' ★' : ''}</Text>
-          <Text style={{ flex: 1, textAlign: 'right', color: C.text, fontSize: 12 }}>{m.maeUp.toFixed(2)}%</Text>
-          <Text style={{ flex: 1, textAlign: 'right', color: C.text, fontSize: 12 }}>{m.maeDn.toFixed(2)}%</Text>
+          <Text style={{ flex: 1, textAlign: 'right', color: C.text, fontSize: 12 }}>{fx(m.maeUp, 2)}%</Text>
+          <Text style={{ flex: 1, textAlign: 'right', color: C.text, fontSize: 12 }}>{fx(m.maeDn, 2)}%</Text>
         </View>
       ))}
       <Text style={[styles.small, { marginTop: 6 }]}>{N.chosen} joins the blend {N.beatsRidge ? 'with a large weight (it beat ridge regression)' : 'with a small weight (ridge was more accurate here)'}. Networks are trained on this phone from scratch for every analysis.</Text>
@@ -339,7 +341,7 @@ function Overview({ A, W, morning }) {
         {G?.topCountries?.length > 0 && <Text style={styles.bullet}>• Most linked foreign markets: {G.topCountries.slice(0, 3).map((t) => `${t.flag} ${t.name}`).join(', ')}</Text>}
         <Text style={styles.bullet}>• News (7 days): {A.news.pos} positive, {A.news.neg} negative, {A.news.neu} neutral</Text>
         {m.nifty1d != null && <Text style={styles.bullet}>• Nifty {signed(m.nifty1d)} last session, {signed(m.nifty5d)} over 5 days</Text>}
-        {m.vix != null && <Text style={styles.bullet}>• India VIX {m.vix.toFixed(2)} — {m.vixLabel}</Text>}
+        {m.vix != null && <Text style={styles.bullet}>• India VIX {fx(m.vix, 2)} — {m.vixLabel}</Text>}
         {A.patterns.length > 0 && <Text style={styles.bullet}>• Candles: {A.patterns.join(', ')}</Text>}
         {A.support.length > 0 && <Text style={styles.bullet}>• Supports: {A.support.map((s) => inr(s.price, 0)).join(', ')}</Text>}
         {A.resistance.length > 0 && <Text style={styles.bullet}>• Resistances: {A.resistance.map((s) => inr(s.price, 0)).join(', ')}</Text>}
@@ -377,12 +379,12 @@ function LevelsTab({ R, A, W, morning }) {
         {R.gapPct != null && <Row k="Opening gap" v={signed(R.gapPct)} color={tone(R.gapPct)} />}
         {R.realized && <><Row k="Today's high so far" v={inr(R.realized.high)} /><Row k="Today's low so far" v={inr(R.realized.low)} /></>}
         <Row k="ATR (14)" v={inr(R.atr)} />
-        <Row k="Daily volatility σ" v={`${R.sigmaPct.toFixed(2)}%`} />
+        <Row k="Daily volatility σ" v={`${fx(R.sigmaPct, 2)}%`} />
       </Card>
       <Card title="How accurate has it been?">
         {ml.maeUp != null ? (
           <Text style={styles.bullet}>
-            On the last {ml.testDays} sessions (not used for training), the ML model was off by {ml.maeUp.toFixed(2)}% on the high and {ml.maeDn.toFixed(2)}% on the low on average, versus {ml.naiveUp.toFixed(2)}% for a naive "same as yesterday" guess. The wide band contained the real high {ml.covUp.toFixed(0)}% and the low {ml.covDn.toFixed(0)}% of the time.
+            On the last {ml.testDays} sessions (not used for training), the ML model was off by {fx(ml.maeUp, 2)}% on the high and {fx(ml.maeDn, 2)}% on the low on average, versus {fx(ml.naiveUp, 2)}% for a naive "same as yesterday" guess. The wide band contained the real high {fx(ml.covUp, 0)}% and the low {fx(ml.covDn, 0)}% of the time.
           </Text>
         ) : <Text style={styles.muted}>ML model unavailable: {ml.error}</Text>}
       </Card>
@@ -390,15 +392,15 @@ function LevelsTab({ R, A, W, morning }) {
         <Text style={styles.small}>Swing {A.fib.upMove ? 'up' : 'down'} from {inr(A.fib.upMove ? A.fib.lo : A.fib.hi)} to {inr(A.fib.upMove ? A.fib.hi : A.fib.lo)}</Text>
         {A.fib.levels.map((l) => <Row key={l.ratio} k={`${(l.ratio * 100).toFixed(1)}%`} v={inr(l.price)} color={Math.abs(l.price / A.price - 1) < 0.01 ? C.amber : C.text} />)}
       </Card>
-      <Card title="Pivot levels">
+      {R.pivots && <Card title="Pivot levels">
         <View style={styles.row}>{['', 'Classic', 'Fibonacci', 'Camarilla'].map((h) => <Text key={h} style={[styles.muted, { flex: 1, textAlign: 'right' }]}>{h}</Text>)}</View>
         {['R3', 'R2', 'R1', 'P', 'S1', 'S2', 'S3'].map((lv) => (
           <View key={lv} style={styles.row}>
             <Text style={{ flex: 1, textAlign: 'right', color: lv[0] === 'R' ? C.green : lv[0] === 'S' ? C.red : C.text }}>{lv}</Text>
-            {['Classic', 'Fibonacci', 'Camarilla'].map((t) => <Text key={t} style={{ flex: 1, textAlign: 'right', color: C.text }}>{fmt(R.pivots[t][lv], 1)}</Text>)}
+            {['Classic', 'Fibonacci', 'Camarilla'].map((t) => <Text key={t} style={{ flex: 1, textAlign: 'right', color: C.text }}>{fmt(R.pivots?.[t]?.[lv], 1)}</Text>)}
           </View>
         ))}
-      </Card>
+      </Card>}
     </>
   );
 }
@@ -438,16 +440,16 @@ function ChartTab({ A, W }) {
         {show.ma && <Text style={[styles.small, { marginTop: 6 }]}><Text style={{ color: C.amber }}>━ SMA20 </Text><Text style={{ color: C.blue }}>━ SMA50 </Text><Text style={{ color: C.purple }}>━ SMA200</Text></Text>}
         {show.ichimoku && <Text style={styles.small}><Text style={{ color: '#f472b6' }}>━ Tenkan </Text><Text style={{ color: '#38bdf8' }}>━ Kijun </Text>▒ cloud</Text>}
       </Card>
-      <Card title={`RSI (14): ${A.I.rsi[n - 1].toFixed(1)}`}>
+      <Card title={`RSI (14): ${fx(A.I.rsi[n - 1], 1)}`}>
         <LineChart data={Is.rsi} width={W} min={0} max={100} bands={[{ v: 70, color: C.red }, { v: 30, color: C.green }]} />
       </Card>
       <Card title="MACD histogram">
         <LineChart data={Is.macdHist} width={W} bars />
       </Card>
-      <Card title={`Stochastic %K: ${A.I.stochK[n - 1].toFixed(0)} · Williams %R: ${A.I.willr[n - 1].toFixed(0)}`}>
+      <Card title={`Stochastic %K: ${fx(A.I.stochK[n - 1], 0)} · Williams %R: ${fx(A.I.willr[n - 1], 0)}`}>
         <LineChart data={Is.stochK} width={W} min={0} max={100} color={C.amber} bands={[{ v: 80, color: C.red }, { v: 20, color: C.green }]} />
       </Card>
-      <Card title={`ADX: ${A.I.adx[n - 1].toFixed(0)} (trend strength)`}>
+      <Card title={`ADX: ${fx(A.I.adx[n - 1], 0)} (trend strength)`}>
         <LineChart data={Is.adx} width={W} min={0} color={C.purple} bands={[{ v: 25, color: C.muted, label: '25' }]} />
       </Card>
     </>
@@ -465,7 +467,7 @@ function IndicatorsTab({ A }) {
   const pos = A.signals.filter((s) => s.signal > 0).length, neg = A.signals.filter((s) => s.signal < 0).length;
   return (
     <>
-      <Card title={`${A.signals.length} indicators · ${A.techLabel} (${A.techScore > 0 ? '+' : ''}${A.techScore.toFixed(0)})`}>
+      <Card title={`${A.signals.length} indicators · ${A.techLabel} (${A.techScore > 0 ? '+' : ''}${fx(A.techScore, 0)})`}>
         <Text style={styles.muted}>{pos} bullish · {neg} bearish · {A.signals.length - pos - neg} neutral</Text>
         <ScoreBar label="Technical score" value={A.techScore} />
       </Card>
@@ -494,7 +496,7 @@ function GlobalTab({ A, W }) {
       {G.cue && (
         <Card title="Overnight global cue → expected opening move">
           <Text style={[styles.big, { color: tone(G.cue.gapPct) }]}>{signed(G.cue.gapPct)}</Text>
-          <Text style={styles.small}>Predicted gap at the next open from markets that closed after NSE (US, Europe, crude, VIX). Model trained on {G.cue.days} days; explains {(G.cue.r2Test * 100).toFixed(0)}% of opening gaps on unseen days. Typical gap size: {G.cue.avgAbsGapPct.toFixed(2)}%.</Text>
+          <Text style={styles.small}>Predicted gap at the next open from markets that closed after NSE (US, Europe, crude, VIX). Model trained on {G.cue.days} days; explains {fx(G.cue.r2Test * 100, 0)}% of opening gaps on unseen days. Typical gap size: {fx(G.cue.avgAbsGapPct, 2)}%.</Text>
           {G.cue.contrib.map((c) => <Row key={c.sym} k={`${c.name} (${signed(c.move)})`} v={`${signed(c.effect)} effect`} color={tone(c.effect)} />)}
         </Card>
       )}
@@ -502,7 +504,7 @@ function GlobalTab({ A, W }) {
         {G.india.map((r) => (
           <View key={r.sym} style={{ marginBottom: 8 }}>
             <Text style={{ color: C.text, fontWeight: '700' }}>{fmtR(r)}{r.sector ? ' (sector)' : ''} <Text style={{ color: tone(r.lastMove), fontWeight: '400' }}>{signed(r.lastMove)} on {r.lastDate}</Text></Text>
-            <Text style={styles.small}>Beta {r.beta.toFixed(2)} · correlation {r.corr.toFixed(2)} — if it falls 1%, {nm} has typically moved {signed(-r.beta)}. On its big down days {nm} fell {r.downFellPct.toFixed(0)}% of the time (avg {signed(r.downAvg)}).</Text>
+            <Text style={styles.small}>Beta {fx(r.beta, 2)} · correlation {fx(r.corr, 2)} — if it falls 1%, {nm} has typically moved {signed(-r.beta)}. On its big down days {nm} fell {fx(r.downFellPct, 0)}% of the time (avg {signed(r.downAvg)}).</Text>
           </View>
         ))}
       </Card>
@@ -519,7 +521,7 @@ function GlobalTab({ A, W }) {
             <Text style={{ width: 26 }}>{r.flag}</Text>
             <View style={{ flex: 1 }}>
               <Text style={{ color: C.text, fontWeight: '600' }}>{r.name} <Text style={styles.small}>· {r.country}</Text></Text>
-              <Text style={styles.small}>{r.align === 'prev' ? 'Overnight cue' : 'Same session'} · β {r.beta.toFixed(2)} · implied {signed(r.impliedPct)}{r.fresh ? ' · not yet priced in' : ''}</Text>
+              <Text style={styles.small}>{r.align === 'prev' ? 'Overnight cue' : 'Same session'} · β {fx(r.beta, 2)} · implied {signed(r.impliedPct)}{r.fresh ? ' · not yet priced in' : ''}</Text>
             </View>
             <Text style={{ color: tone(r.lastMove), fontWeight: '700' }}>{signed(r.lastMove)}</Text>
           </View>
@@ -572,7 +574,7 @@ function NewsTab({ A }) {
         </Card>
       )}
       {A.earningsSoon && <Card><Text style={{ color: C.amber }}>📅 Quarterly results expected around {A.earningsSoon} — expect bigger moves; swing entries are paused until after results.</Text></Card>}
-      <Card title={`News sentiment: ${N.label} (${N.score > 0 ? '+' : ''}${N.score.toFixed(2)})`}>
+      <Card title={`News sentiment: ${N.label} (${N.score > 0 ? '+' : ''}${fx(N.score, 2)})`}>
         <Text style={styles.muted}>{N.articles.length} headlines in 7 days · {N.pos} positive · {N.neg} negative · {N.neu} neutral. Newer headlines count more.</Text>
       </Card>
       {N.articles.map((a, i) => (
@@ -580,7 +582,7 @@ function NewsTab({ A }) {
           <View style={[styles.dot, { backgroundColor: a.label === 'Positive' ? C.green : a.label === 'Negative' ? C.red : C.muted }]} />
           <View style={{ flex: 1 }}>
             <Text style={{ color: C.text }}>{a.title}</Text>
-            <Text style={styles.small}>{a.source}{a.time ? ` · ${new Date(a.time).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''} · score {a.score > 0 ? '+' : ''}{a.score.toFixed(2)}</Text>
+            <Text style={styles.small}>{a.source}{a.time ? ` · ${new Date(a.time).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''} · score {a.score > 0 ? '+' : ''}{fx(a.score, 2)}</Text>
           </View>
         </Pressable>
       ))}
@@ -593,7 +595,7 @@ function FundTab({ A }) {
   if (!F.table.length) return <Card><Text style={styles.muted}>Fundamental data isn't available for this symbol right now.</Text></Card>;
   return (
     <>
-      <Card title={`Quality / valuation score ${F.score > 0 ? '+' : ''}${F.score.toFixed(0)}`}>
+      <Card title={`Quality / valuation score ${F.score > 0 ? '+' : ''}${fx(F.score, 0)}`}>
         {F.notes.map((n, i) => <Text key={i} style={[styles.bullet, { color: n.ok ? C.green : C.amber }]}>{n.ok ? '✓' : '!'} {n.text}</Text>)}
       </Card>
       <Card>{F.table.map((r) => <Row key={r.label} k={r.label} v={r.value} />)}</Card>
@@ -610,14 +612,14 @@ function RiskTab({ A, W }) {
         {r.returns.map((x) => <Row key={x.label} k={x.label} v={signed(x.value, 1)} color={tone(x.value)} />)}
       </Card>
       <Card title="Risk">
-        <Row k="Annual volatility" v={`${r.vol.toFixed(1)}%`} />
-        <Row k="Sharpe ratio (1Y)" v={r.sharpe.toFixed(2)} />
-        <Row k="Max drawdown (1Y)" v={`${r.maxDD.toFixed(1)}%`} color={C.red} />
-        <Row k="1-day VaR (95%)" v={`${r.var95.toFixed(2)}%`} />
-        {r.beta != null && <Row k="Beta vs Nifty" v={r.beta.toFixed(2)} />}
-        {r.corr != null && <Row k="Correlation with Nifty" v={r.corr.toFixed(2)} />}
+        <Row k="Annual volatility" v={`${fx(r.vol, 1)}%`} />
+        <Row k="Sharpe ratio (1Y)" v={fx(r.sharpe, 2)} />
+        <Row k="Max drawdown (1Y)" v={`${fx(r.maxDD, 1)}%`} color={C.red} />
+        <Row k="1-day VaR (95%)" v={`${fx(r.var95, 2)}%`} />
+        {r.beta != null && <Row k="Beta vs Nifty" v={fx(r.beta, 2)} />}
+        {r.corr != null && <Row k="Correlation with Nifty" v={fx(r.corr, 2)} />}
         <Row k="52-week range" v={`${inr(r.lo52, 0)} – ${inr(r.hi52, 0)}`} />
-        <Row k="Position in 52W range" v={`${r.pos52.toFixed(0)}%`} />
+        <Row k="Position in 52W range" v={`${fx(r.pos52, 0)}%`} />
       </Card>
     </>
   );

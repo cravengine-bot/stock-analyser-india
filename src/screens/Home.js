@@ -50,7 +50,7 @@ export function HomeScreen() {
           <Card title="Market mood" style={{ marginTop: 12 }}>
             {M && <Row k="Nifty trend" v={M.regimeLabel} color={M.regime > 0 ? C.green : M.regime < 0 ? C.red : C.amber} />}
             {mood?.stock_breadth && <Row k="Breadth (all NSE stocks)" v={`${mood.stock_breadth.up} up · ${mood.stock_breadth.down} down`} color={mood.stock_breadth.up_pct >= 60 ? C.green : mood.stock_breadth.up_pct <= 40 ? C.red : C.amber} />}
-            {mood?.india_vix && <Row k="India VIX (fear gauge)" v={`${mood.india_vix.level.toFixed(2)}${mood.india_vix.vs_1w_ago ? ` · ${mood.india_vix.vs_1w_ago.direction} vs last week` : ''}`} color={mood.india_vix.level > 20 ? C.red : C.text} />}
+            {mood?.india_vix && <Row k="India VIX (fear gauge)" v={`${fmt(mood.india_vix.level, 2)}${mood.india_vix.vs_1w_ago ? ` · ${mood.india_vix.vs_1w_ago.direction} vs last week` : ''}`} color={mood.india_vix.level > 20 ? C.red : C.text} />}
             {fii && <Row k="FII index futures" v={`${fii.indexFutLongPct}% long · ${M.participants.reading.replace('FIIs ', '')}`} color={fii.indexFutLongPct > 50 ? C.green : C.red} />}
             {M?.nifty?.pcr != null && <Row k="Nifty put/call ratio · max pain" v={`${M.nifty.pcr} · ${fmt(M.nifty.maxPain, 0)}`} />}
             {M?.nifty?.putWall != null && <Row k="Nifty OI support / resistance" v={`${fmt(M.nifty.putWall, 0)} / ${fmt(M.nifty.callWall, 0)}`} />}
