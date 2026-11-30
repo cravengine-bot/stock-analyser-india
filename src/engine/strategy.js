@@ -138,11 +138,22 @@ export function intradayScore(bars, I, i, { tf15, live } = {}) {
   return { score: score * 100, quality, agree, dir: trade ? dir : 0, checks, cpr: C, narrowCpr: narrow, nr7 };
 }
 
-export function intradayPlanFrom(sc, rng, atr, price) {
+export function intradayPlanFrom(sc, rng, atr, price, { style = 'breakout', prevHigh, targetR = null } = {}) {
   const { cpr: C } = sc;
   const span = rng.high - rng.low;
   const base = { kind: 'Intraday', quality: sc.quality, score: sc.score, checks: sc.checks, cpr: C, narrowCpr: sc.narrowCpr,
     timing: 'Enter 9:30–11:30 AM after the first 15-min candle confirms; square off by 3:15 PM.' };
+  if (sc.dir > 0 && style === 'breakout' && isFinite(prevHigh)) {
+    // Long-only rule chosen by the A/B test on 97 Nifty stocks × ~2.5 years: buy only if price breaks
+    // above the previous day's high; protective stop half an ATR below the trigger; hold to 3:15 PM.
+    const entry = r2(prevHigh + 0.05 * atr), stop = r2(entry - 0.5 * atr), risk = entry - stop;
+    const t1 = r2(entry + (targetR || 1.5) * risk), t2 = r2(entry + Math.max(3, (targetR || 1.5) + 1) * risk);
+    const chaseMax = r2(entry + 0.3 * atr);
+    return { ...base, side: 'BUY', style: 'breakout', headline: 'Buy above yesterday\'s high (breakout)', entry, entryZone: [entry, chaseMax], stop, targets: [t1, t2], rr: (t1 - entry) / risk,
+      targetR, chaseMax, exitRule: targetR ? `Book at ₹${t1}; otherwise square off by 3:15 PM` : `Hold until 3:15 PM (stop ₹${stop}); ₹${t1} / ₹${t2} are booking levels if you prefer to take profit early`,
+      timing: 'Place a buy-stop order at the entry; it triggers only if the breakout happens. Square off by 3:15 PM.',
+      note: `Bullish setup (${sc.checks.filter((x) => x.s > 0).length}/${sc.checks.length} checks agree). Buy only if price trades above ₹${entry} (yesterday's high ₹${r2(prevHigh)}); skip if it opens above ₹${chaseMax}. Stop ₹${stop}.` };
+  }
   if (sc.dir > 0) {
     const entry = r2(clamp(C.TC, rng.low + 0.15 * span, rng.low + 0.55 * span));
     const risk = clamp(entry - (Math.min(C.BC, rng.low) - 0.1 * atr), 0.3 * atr, 0.6 * atr);
@@ -265,7 +276,7 @@ function summarise(trades, extra = {}) {
  * Daily bars can't show whether the stop or the target came first, so a day that touched
  * both is counted as a LOSS (conservative).
  */
-export function backtestIntraday(bars, I, { days = 500, scorer, longOnly = true, keepList = false, variant } = {}) {
+export function backtestIntraday(bars, I, { days = 500, scorer, longOnly = true, keepList = false, variant, style = 'breakout', targetR = null } = {}) {
   const ev = ewmaVariance(bars);
   const trades = [];
   let signals = 0;
@@ -274,14 +285,21 @@ export function backtestIntraday(bars, I, { days = 500, scorer, longOnly = true,
     const sc = scorer ? scorer(i) : intradayScore(bars, I, i);
     if (!sc.dir || (longOnly && sc.dir < 0)) continue;
     signals++;
-    let plan = intradayPlanFrom(sc, fastRange(bars, I, i, ev), I.atr[i], bars[i].c);
+    let plan = intradayPlanFrom(sc, fastRange(bars, I, i, ev), I.atr[i], bars[i].c, { style, prevHigh: bars[i].h, targetR });
     const d = bars[i + 1];
     if (variant && plan.side === 'BUY') plan = variant(plan, bars, I, i, d);
     if (!plan) continue;
     const { entry, stop } = plan, t1 = plan.targets[0];
     const R = Math.abs(entry - stop);
     let r = null, hit = 'close';
-    if (plan.side === 'BUY') {
+    if (plan.side === 'BUY' && plan.style === 'breakout') {
+      // buy-stop: fills only if the day trades above the trigger; skip big gap-ups (don't chase)
+      if (d.h < entry || d.o > plan.chaseMax) continue;
+      const fill = Math.max(entry, d.o), Rb = fill - stop;
+      if (d.l <= stop) { r = (stop - fill) / Rb; hit = 'SL'; } // conservative: stop assumed first
+      else if (plan.targetR && d.h >= t1) { r = (t1 - fill) / Rb; hit = 'T1'; }
+      else r = (d.c - fill) / Rb;
+    } else if (plan.side === 'BUY') {
       if (d.l > entry) continue; // never filled
       const fill = Math.min(entry, d.o);
       if (fill <= stop) continue; // gapped through the stop — no trade
@@ -298,7 +316,7 @@ export function backtestIntraday(bars, I, { days = 500, scorer, longOnly = true,
     }
     trades.push({ date: d.date, side: plan.side, r, hit });
   }
-  return summarise(trades, { keepList, signals, fillRate: signals ? (100 * trades.length) / signals : 0, days: bars.length - 1 - start, method: 'Daily bars; stop assumed hit first when both were touched' });
+  return summarise(trades, { keepList, signals, fillRate: signals ? (100 * trades.length) / signals : 0, days: bars.length - 1 - start, method: 'Daily bars; buy-stop entries fill only above the trigger; stop assumed hit first when both were touched' });
 }
 
 /** Replay the swing rules: entry must fill within 5 sessions, then hold up to 15 sessions. */

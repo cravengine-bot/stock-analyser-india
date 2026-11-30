@@ -31,7 +31,7 @@ const niftyUp = {};
 { const k = 2 / 21; let e = nifty[0]?.c; nifty.forEach((b, j) => { const prev = e; e = b.c * k + e * (1 - k); niftyUp[b.date] = j > 20 && b.c > e && e >= prev; }); }
 console.log('nifty bars', nifty.length, 'vix', vixByDate ? Object.keys(vixByDate).length : 0);
 
-const all = { i4regq: [], v1R: [], vClose: [], vBreak: [], vOpenClose: [], mr: [], mrStop: [], s4: [] };
+const all = { dipT1: [], bk: [], bk1R5: [], bk2R: [], bkNoReg: [], bkQ55: [], s4: [] };
 let stocks = 0;
 const errors = [], short = [];
 await pool(Object.keys(universe.stocks), 2, async (sym) => {
@@ -46,20 +46,13 @@ await pool(Object.keys(universe.stocks), 2, async (sym) => {
   const v4 = (i) => (memo[i] ??= intradayScoreV4(bars, I, i, { P, niftyByDate, vix: vixAt(i) }));
   const regUp = (i) => niftyUp[bars[i].date] === true;
   const base = (i) => { const sc = v4(i); return regUp(i) && sc.quality >= 62 ? sc : { ...sc, dir: 0 }; };
-  const run = (key, scorer, variant) => push(key, backtestIntraday(bars, I, { keepList: true, days: DAYS, scorer, variant }));
-  run('i4regq', base);
-  run('v1R', base, (p) => ({ ...p, targets: [p.entry + (p.entry - p.stop)] }));
-  run('vClose', base, (p) => ({ ...p, targets: [null] }));
-  // breakout: buy-stop just above yesterday's high, stop 0.5 ATR, hold to close
-  run('vBreak', base, (p, b, I2, i, d) => { const e = b[i].h + 0.05 * I2.atr[i]; if (d.h < e) return null; const f = Math.max(e, d.o); return { ...p, entry: f, stop: f - 0.5 * I2.atr[i], targets: [null], _break: true }; });
-  // buy at the open, stop 0.6 ATR, hold to close
-  run('vOpenClose', base, (p, b, I2, i, d) => ({ ...p, entry: d.o, stop: d.o - 0.6 * I2.atr[i], targets: [null] }));
-  // mean reversion: weak close inside an uptrend, market up → buy next open, hold to close
-  const mrSig = (i) => { const c = bars[i].c, clv = (c - bars[i].l) / (bars[i].h - bars[i].l || 1);
-    const ok = regUp(i) && c > I.sma50[i] && I.sma50[i] > I.sma200[i] && c < bars[i - 1].c && clv < 0.3 && I.rsi[i] < 55;
-    return ok ? { ...v4(i), dir: 1 } : { dir: 0 }; };
-  run('mr', mrSig, (p, b, I2, i, d) => ({ ...p, entry: d.o, stop: d.o - 0.6 * I2.atr[i], targets: [null] }));
-  run('mrStop', mrSig, (p, b, I2, i, d) => ({ ...p, entry: d.o, stop: d.o - 1.0 * I2.atr[i], targets: [d.o + 1.0 * I2.atr[i]] }));
+  const run = (key, scorer, o = {}) => push(key, backtestIntraday(bars, I, { keepList: true, days: DAYS, scorer, ...o }));
+  run('dipT1', base, { style: 'dip' });
+  run('bk', base);
+  run('bk1R5', base, { targetR: 1.5 });
+  run('bk2R', base, { targetR: 2 });
+  run('bkNoReg', (i) => { const sc = v4(i); return sc.quality >= 62 ? sc : { ...sc, dir: 0 }; });
+  run('bkQ55', (i) => { const sc = v4(i); return regUp(i) ? sc : { ...sc, dir: 0 }; });
   const sv3 = (i) => swingScore(bars, I, i, { weekly: sctx.weekly, wEma: sctx.wEma, niftyByDate });
   push('s4', backtestSwing(bars, I, sctx, { keepList: true, days: DAYS, scorer: (i) => swingScoreV4(bars, I, i, { P, vix: vixAt(i) }, sv3(i)) }));
   stocks++;
