@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Share, Keyboard, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { marketStatus } from '../engine/holidays';
 import { fetchQuote } from '../engine/quotes';
+import { Appear, PressScale, Screen as ScreenFade } from '../components/Motion';
 import { LineChart, RangeBars, ScoreBar } from '../components/Charts';
 import { HBars, IntradayChart, MultiLineChart, ProCandleChart } from '../components/ProCharts';
 import { analyse } from '../engine/analyse';
@@ -58,10 +59,11 @@ export const Badge = ({ text, color }) => (
   <View style={{ backgroundColor: color, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 1 }}><Text style={{ color: '#0b1220', fontWeight: '800', fontSize: 11 }}>{text}</Text></View>
 );
 
-export function PickCard({ p, run, swing }) {
+export function PickCard({ p, run, swing, index = 0 }) {
   const [open, setOpen] = useState(false);
   return (
-    <Pressable onPress={() => run(p.ysym, { morning: p, kind: swing ? 'swing' : 'intraday' })} onLongPress={() => setOpen(!open)} style={styles.pick}>
+    <Appear index={index}>
+    <PressScale onPress={() => run(p.ysym, { morning: p, kind: swing ? 'swing' : 'intraday' })} onLongPress={() => setOpen(!open)} style={styles.pick}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <View style={{ flex: 1 }}>
           <Text style={{ color: C.text, fontWeight: '800', fontSize: 15 }} numberOfLines={1}>{p.sym} <Text style={styles.small}>{p.name && p.name !== p.sym ? p.name : p.sector}</Text></Text>
@@ -95,7 +97,8 @@ export function PickCard({ p, run, swing }) {
       {p.catalysts?.length > 0 && <Text style={[styles.small, { color: p.catalysts[0].dir > 0 ? C.green : p.catalysts[0].dir < 0 ? C.red : C.amber }]} numberOfLines={open ? 3 : 1}>⚡ {p.catalysts[0].type}: {p.catalysts[0].title}</Text>}
       {open && p.why?.map((w, i) => <Text key={i} style={styles.small}>• {w}</Text>)}
       {open && p.factors && <Text style={styles.small}>Factors: {Object.entries(p.factors).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${v}`).join(' · ')}</Text>}
-    </Pressable>
+    </PressScale>
+    </Appear>
   );
 }
 
@@ -110,7 +113,7 @@ export const Chips = ({ items, onPress, active }) => (
 );
 
 export const Card = ({ title, children, style }) => (
-  <View style={[styles.card, style]}>{title && <Text style={styles.cardTitle}>{title}</Text>}{children}</View>
+  <Appear><View style={[styles.card, style]}>{title && <Text style={styles.cardTitle}>{title}</Text>}{children}</View></Appear>
 );
 
 export const Row = ({ k, v, color }) => (
@@ -183,6 +186,7 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
       </ScrollView>
       <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 40 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={C.text} />}>
+        <ScreenFade k={tab} style={{ flex: 0 }}>
         {tab === 'Overview' && <Overview A={A} W={W} morning={ctx.morning} />}
         {tab === 'Levels' && <LevelsTab R={R} A={A} W={W} morning={ctx.morning} />}
         {tab === 'Chart' && <ChartTab A={A} W={W} />}
@@ -192,6 +196,7 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
         {tab === 'Fundamentals' && <FundTab A={A} />}
         {tab === 'Risk' && <RiskTab A={A} W={W} />}
         {tab === 'Data' && <DataTab A={A} />}
+        </ScreenFade>
         <Text style={[styles.small, { marginTop: 8 }]}>Full analysis at {A.asOf.toLocaleTimeString('en-IN')} · price refreshes every minute while the market is open · pull down to re-run everything · Not investment advice.</Text>
       </ScrollView>
     </View>

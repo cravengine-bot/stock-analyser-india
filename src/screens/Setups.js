@@ -51,13 +51,13 @@ export function SetupsScreen() {
             <Text style={[styles.small, { marginTop: 6 }]}>{side === 'BUY'
               ? 'Buys need setup quality ≥ 62, Nifty in an uptrend, and a positive backtest of the buy rules on that stock.'
               : 'Intraday shorts (square off the same day). They need the bearish rules to have a positive backtest on that stock, no strong positive news, and no F&O long build-up.'} Up to 6 per price range.</Text>
-            {list.length ? list.slice(0, 6).map((p) => <PickCard key={p.sym} p={p} run={run} />) : <Text style={[styles.muted, { marginTop: 10 }]}>No {side === 'BUY' ? 'buy' : 'sell'} setup passes every filter{group !== 'best' ? ' in this price range' : ''} today.</Text>}
+            {list.length ? list.slice(0, 6).map((p, i) => <PickCard key={p.sym} index={i} p={p} run={run} />) : <Text style={[styles.muted, { marginTop: 10 }]}>No {side === 'BUY' ? 'buy' : 'sell'} setup passes every filter{group !== 'best' ? ' in this price range' : ''} today.</Text>}
           </>
         )}
         {D && seg === 'swing' && (
           <>
             <Text style={[styles.small, { marginTop: 6 }]}>Days-to-weeks buy setups from technicals (70%) and sentiment (30%), including delivery %, F&O build-up and bulk deals. Up to 6 per price range.</Text>
-            {list.length ? list.slice(0, 6).map((p) => <PickCard key={p.sym} p={p} run={run} swing />) : <Text style={[styles.muted, { marginTop: 10 }]}>No swing setup passes the filters{group !== 'best' ? ' in this price range' : ''} today.</Text>}
+            {list.length ? list.slice(0, 6).map((p, i) => <PickCard key={p.sym} index={i} p={p} run={run} swing />) : <Text style={[styles.muted, { marginTop: 10 }]}>No swing setup passes the filters{group !== 'best' ? ' in this price range' : ''} today.</Text>}
           </>
         )}
         {D && seg === 'new' && <NewListings D={D} run={run} />}

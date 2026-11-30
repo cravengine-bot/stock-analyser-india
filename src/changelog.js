@@ -1,5 +1,10 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '4.2.2': [
+    'Smooth animations: screens fade and slide in, stock pages slide in from the right, the ☰ menu slides from the left, and tab switches animate.',
+    'Setup cards appear one after another and shrink slightly when pressed; the bottom bar icon pops and gets an underline.',
+    'Pressing Back on the Home screen now asks "Exit or Cancel" — the app closes only when you tap Quit.',
+  ],
   '4.2.1': [
     'What\'s new: this card appears once after every update, so you can see the update really arrived.',
     'Market countdown on Home: "Opens in…" or "Closes in…" (NSE hours and holidays).',
