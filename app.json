@@ -51,7 +51,14 @@
       "fallbackToCacheTimeout": 0,
       "requestHeaders": {
         "expo-channel-name": "production"
+      },
+      "url": "https://u.expo.dev/13c42eb7-c973-4c23-a51d-0ca279c4b772"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "13c42eb7-c973-4c23-a51d-0ca279c4b772"
       }
-    }
+    },
+    "owner": "kattapa"
   }
 }
