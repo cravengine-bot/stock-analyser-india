@@ -40,7 +40,7 @@ export async function fetchIntraday(symbol) {
   try {
     const j = await getJSON(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1d&interval=5m`);
     const res = j.chart.result[0], q = res.indicators.quote[0];
-    return res.timestamp.map((t, i) => ({ t, o: q.open[i], h: q.high[i], l: q.low[i], c: q.close[i], v: q.volume[i] || 0 })).filter((b) => b.c != null);
+    return res.timestamp.map((t, i) => ({ t, o: q.open[i], h: q.high[i], l: q.low[i], c: q.close[i], v: q.volume[i] || 0 })).filter((b) => [b.o, b.h, b.l, b.c].every((x) => x != null && Number.isFinite(x)));
   } catch {
     return [];
   }

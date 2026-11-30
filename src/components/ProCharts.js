@@ -1,10 +1,10 @@
 // Interactive charts: touch-and-drag crosshair, volume pane, toggleable overlays, labelled levels.
 import React, { useMemo, useRef, useState } from 'react';
 import { PanResponder, Text, View } from 'react-native';
-import Svg, { Circle, Line, Path, Polygon, Polyline, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Line, Path, Polygon, Polyline, Rect, Text as SvgText } from './SafeSvg';
 import { C } from '../theme';
 
-const pts = (vals, x, y) => vals.map((v, i) => (isFinite(v) ? `${x(i)},${y(v)}` : null)).filter(Boolean).join(' ');
+const pts = (vals, x, y) => (vals || []).map((v, i) => { if (!Number.isFinite(v)) return null; const a = x(i), b = y(v); return Number.isFinite(a) && Number.isFinite(b) ? `${a},${b}` : null; }).filter(Boolean).join(' ');
 const fmtVol = (v) => (v >= 1e7 ? `${(v / 1e7).toFixed(2)} Cr` : v >= 1e5 ? `${(v / 1e5).toFixed(2)} L` : `${Math.round(v)}`);
 const fmtP = (v) => (isFinite(v) ? v.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : '—');
 
@@ -77,7 +77,7 @@ export function ProCandleChart({ bars, I, show = {}, levels = [], width, height 
   if (show.ichimoku) I.spanA.concat(I.spanB).forEach((v) => isFinite(v) && vals.push(v));
   visLevels.forEach((lv) => isFinite(lv.price) && vals.push(lv.price));
   if (!vals.length) vals.push(0, 1);
-  const lo = Math.min(...vals), hi = Math.max(...vals);
+  const fin = vals.filter(Number.isFinite); const lo = fin.length ? Math.min(...fin) : 0, hi = fin.length ? Math.max(...fin) : 1;
   const step = plotW / n, cw = Math.max(1, step * 0.65);
   const x = (i) => padL + i * step + step / 2;
   const y = (v) => top + ((hi - v) / (hi - lo || 1)) * priceH;
@@ -159,17 +159,21 @@ export function ProCandleChart({ bars, I, show = {}, levels = [], width, height 
 }
 
 /** Intraday line with VWAP and labelled horizontal levels */
-export function IntradayChart({ bars, vwap, levels = [], width, height = 200 }) {
+export function IntradayChart({ bars: rawBars, vwap: rawVwap, levels: rawLevels = [], width, height = 200 }) {
+  const keep = (rawBars || []).map((b, i) => (Number.isFinite(b?.c) ? i : -1)).filter((i) => i >= 0);
+  const bars = keep.map((i) => rawBars[i]), vwap = keep.map((i) => rawVwap?.[i]);
+  const levels = rawLevels.filter((l) => Number.isFinite(l.price));
   const padL = 2, padR = 58, top = 6, bottom = 14;
   const plotW = width - padL - padR, h = height - top - bottom;
   const closes = bars.map((b) => b.c);
   const vals = closes.concat(vwap.filter(isFinite), levels.map((l) => l.price));
-  const lo = Math.min(...vals), hi = Math.max(...vals);
+  const fin = vals.filter(Number.isFinite); const lo = fin.length ? Math.min(...fin) : 0, hi = fin.length ? Math.max(...fin) : 1;
   const x = (i) => padL + (i / Math.max(1, bars.length - 1)) * plotW;
   const y = (v) => top + ((hi - v) / (hi - lo || 1)) * h;
   const [idx, setIdx, handlers] = useCrosshair(bars.length, padL, plotW);
+  if (bars.length < 2) return <Text style={{ color: C.muted, fontSize: 11 }}>No intraday data yet</Text>;
   const sel = idx !== null ? bars[idx] : bars[bars.length - 1];
-  const t = new Date(sel.t * 1000 + 19800000).toISOString().slice(11, 16);
+  const t = Number.isFinite(sel.t) ? new Date(sel.t * 1000 + 19800000).toISOString().slice(11, 16) : '';
   return (
     <View>
       <Text style={{ color: C.muted, fontSize: 11, marginBottom: 4 }}>
@@ -200,7 +204,7 @@ const PALETTE = ['#e5e7eb', C.blue, C.amber, C.purple, '#14b8a6', '#f472b6'];
 export function MultiLineChart({ series, width, height = 200 }) {
   const padL = 2, padR = 40, top = 6, bottom = 14;
   const plotW = width - padL - padR, h = height - top - bottom;
-  const all = series.flatMap((s) => s.series.map((p) => p.v));
+  const all = series.flatMap((s) => s.series.map((p) => p.v)).filter(Number.isFinite);
   const lo = Math.min(...all, 0), hi = Math.max(...all, 0);
   const len = Math.max(...series.map((s) => s.series.length));
   const x = (i) => padL + (i / Math.max(1, len - 1)) * plotW;

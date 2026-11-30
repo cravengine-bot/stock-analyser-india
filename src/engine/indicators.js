@@ -198,7 +198,7 @@ function addAdvanced(bars, I) {
 
 export function intradayVWAP(bars) {
   let pv = 0, vv = 0;
-  return bars.map((b) => { pv += ((b.h + b.l + b.c) / 3) * (b.v || 0); vv += b.v || 0; return vv ? pv / vv : b.c; });
+  return bars.map((b) => { const tp = [b.h, b.l, b.c].every(Number.isFinite) ? (b.h + b.l + b.c) / 3 : b.c; const v = Number.isFinite(b.v) ? b.v : 0; if (Number.isFinite(tp)) { pv += tp * v; vv += v; } return vv ? pv / vv : b.c; });
 }
 
 export function fibonacci(bars, lookback = 126) {
