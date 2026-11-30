@@ -258,6 +258,7 @@ function summarise(trades, extra = {}) {
     trades: n, winRate: (100 * wins.length) / n, t1HitRate: (100 * trades.filter((t) => t.hit === 'T1').length) / n,
     avgR: avg(trades.map((t) => t.r)), profitFactor: gl ? gp / gl : gp ? 99 : 0, maxLosingStreak: maxStreak,
     recent: trades.slice(-10).map((t) => ({ date: t.date, side: t.side, r: t.r, hit: t.hit })), ...extra,
+    list: extra.keepList ? trades : undefined,
   };
 }
 
@@ -266,14 +267,14 @@ function summarise(trades, extra = {}) {
  * Daily bars can't show whether the stop or the target came first, so a day that touched
  * both is counted as a LOSS (conservative).
  */
-export function backtestIntraday(bars, I, { days = 500 } = {}) {
+export function backtestIntraday(bars, I, { days = 500, scorer, longOnly = false, keepList = false } = {}) {
   const ev = ewmaVariance(bars);
   const trades = [];
   let signals = 0;
   const start = Math.max(220, bars.length - 1 - days);
   for (let i = start; i < bars.length - 1; i++) {
-    const sc = intradayScore(bars, I, i);
-    if (!sc.dir) continue;
+    const sc = scorer ? scorer(i) : intradayScore(bars, I, i);
+    if (!sc.dir || (longOnly && sc.dir < 0)) continue;
     signals++;
     const plan = intradayPlanFrom(sc, fastRange(bars, I, i, ev), I.atr[i], bars[i].c);
     const d = bars[i + 1];
@@ -297,18 +298,18 @@ export function backtestIntraday(bars, I, { days = 500 } = {}) {
     }
     trades.push({ date: d.date, side: plan.side, r, hit });
   }
-  return summarise(trades, { signals, fillRate: signals ? (100 * trades.length) / signals : 0, days: bars.length - 1 - start, method: 'Daily bars; stop assumed hit first when both were touched' });
+  return summarise(trades, { keepList, signals, fillRate: signals ? (100 * trades.length) / signals : 0, days: bars.length - 1 - start, method: 'Daily bars; stop assumed hit first when both were touched' });
 }
 
 /** Replay the swing rules: entry must fill within 5 sessions, then hold up to 15 sessions. */
-export function backtestSwing(bars, I, ctx, { days = 500 } = {}) {
+export function backtestSwing(bars, I, ctx, { days = 500, scorer, keepList = false } = {}) {
   const trades = [];
   let signals = 0;
   const start = Math.max(260, bars.length - 1 - days);
   let busyUntil = -1;
   for (let i = start; i < bars.length - 6; i++) {
     if (i <= busyUntil) continue;
-    const sc = swingScore(bars, I, i, { weekly: ctx.weekly, wEma: ctx.wEma, niftyByDate: ctx.niftyByDate });
+    const sc = scorer ? scorer(i) : swingScore(bars, I, i, { weekly: ctx.weekly, wEma: ctx.wEma, niftyByDate: ctx.niftyByDate });
     if (sc.dir <= 0 || sc.quality < 55) continue;
     const plan = swingPlanFrom(sc, bars, I, i, {});
     if (plan.side !== 'BUY') continue;
@@ -329,7 +330,7 @@ export function backtestSwing(bars, I, ctx, { days = 500 } = {}) {
     trades.push({ date: bars[filled].date, side: 'BUY', r, hit, held: j - filled });
     busyUntil = j;
   }
-  return summarise(trades, { signals, days: bars.length - 1 - start, method: 'Daily bars; one position at a time; stop assumed hit first on ambiguous days' });
+  return summarise(trades, { keepList, signals, days: bars.length - 1 - start, method: 'Daily bars; one position at a time; stop assumed hit first on ambiguous days' });
 }
 
 /** 15-minute view of the latest session from 5-minute candles */

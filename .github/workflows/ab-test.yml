@@ -1,0 +1,18 @@
+name: Engine A/B test (v3 vs v4)
+on:
+  workflow_dispatch:
+jobs:
+  ab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx --yes esbuild@0.24.0 scripts/ab.mjs --bundle --platform=node --format=esm --outfile=/tmp/ab.mjs --log-level=warning
+      - run: node /tmp/ab.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ab-result
+          path: ab-result.json
