@@ -138,14 +138,14 @@ export function intradayScore(bars, I, i, { tf15, live } = {}) {
   return { score: score * 100, quality, agree, dir: trade ? dir : 0, checks, cpr: C, narrowCpr: narrow, nr7 };
 }
 
-export function intradayPlanFrom(sc, rng, atr, price, { style = 'breakout', prevHigh, targetR = null } = {}) {
+export function intradayPlanFrom(sc, rng, atr, price, { style = 'dip', prevHigh, targetR = null } = {}) {
   const { cpr: C } = sc;
   const span = rng.high - rng.low;
   const base = { kind: 'Intraday', quality: sc.quality, score: sc.score, checks: sc.checks, cpr: C, narrowCpr: sc.narrowCpr,
     timing: 'Enter 9:30–11:30 AM after the first 15-min candle confirms; square off by 3:15 PM.' };
   if (sc.dir > 0 && style === 'breakout' && isFinite(prevHigh)) {
-    // Long-only rule chosen by the A/B test on 97 Nifty stocks × ~2.5 years: buy only if price breaks
-    // above the previous day's high; protective stop half an ATR below the trigger; hold to 3:15 PM.
+    // Optional breakout style (buy-stop above yesterday's high). Not the default: on daily-bar
+    // backtests it lost money, because the stop sits close to the trigger.
     const entry = r2(prevHigh + 0.05 * atr), stop = r2(entry - 0.5 * atr), risk = entry - stop;
     const t1 = r2(entry + (targetR || 1.5) * risk), t2 = r2(entry + Math.max(3, (targetR || 1.5) + 1) * risk);
     const chaseMax = r2(entry + 0.3 * atr);
@@ -276,7 +276,7 @@ function summarise(trades, extra = {}) {
  * Daily bars can't show whether the stop or the target came first, so a day that touched
  * both is counted as a LOSS (conservative).
  */
-export function backtestIntraday(bars, I, { days = 500, scorer, longOnly = true, keepList = false, variant, style = 'breakout', targetR = null } = {}) {
+export function backtestIntraday(bars, I, { days = 500, scorer, longOnly = true, keepList = false, variant, style = 'dip', targetR = null } = {}) {
   const ev = ewmaVariance(bars);
   const trades = [];
   let signals = 0;

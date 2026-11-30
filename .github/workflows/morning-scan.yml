@@ -1,8 +1,10 @@
 name: Morning scan (top setups)
 on:
   schedule:
-    - cron: '5 3 * * 1-5'    # 08:35 IST, Mon–Fri (GitHub may start it a few minutes late)
+    - cron: '50 1 * * 1-5'   # 07:20 IST, Mon–Fri — GitHub often starts late; results usually ready ~8:00 AM. NSE holidays are skipped by the script.
   workflow_dispatch:
+  push:
+    paths: ['scripts/scan.mjs', 'scripts/archives.mjs', '.github/workflows/morning-scan.yml']
 
 permissions:
   contents: write
@@ -14,7 +16,7 @@ concurrency:
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,16 +36,18 @@ jobs:
           else
             git fetch origin data:data 2>/dev/null && git worktree add out data || (mkdir -p out && cd out && git init -q && git checkout -q -b data)
           fi
+      - name: Restore NSE history cache
+        uses: actions/cache@v4
+        with:
+          path: cache/bars
+          key: nse-bars-${{ github.run_id }}
+          restore-keys: nse-bars-
       - name: Bundle scanner
         run: npx --yes esbuild@0.24.0 scripts/scan.mjs --bundle --platform=node --format=esm --outfile=/tmp/scan.mjs --log-level=warning
-      - name: Check data sources
-        run: |
-          for u in "https://query1.finance.yahoo.com/v8/finance/chart/%5ENSEI?range=5d&interval=1d" "https://query2.finance.yahoo.com/v8/finance/chart/%5ENSEI?range=5d&interval=1d" "https://news.google.com/rss/search?q=nifty&hl=en-IN&gl=IN&ceid=IN:en"; do
-            echo "$(curl -s -o /dev/null -w '%{http_code}' -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36' "$u") $u"
-          done
-          curl -s -o /dev/null -w '%{http_code} NSE MCP\n' -X POST -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' https://mcp.nseindia.in/cmmkt/mcp || true
       - name: Run scan
         run: node /tmp/scan.mjs out
+        env:
+          BARS_CACHE: cache/bars
       - name: Publish results
         working-directory: out
         env:

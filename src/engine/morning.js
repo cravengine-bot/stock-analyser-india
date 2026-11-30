@@ -7,6 +7,7 @@ import { COMMODITIES, loadCommodity } from './commodities';
 import { fetchDaily, splitSession } from './data';
 import { align, stats } from './global';
 import { addIndicators, supportResistance } from './indicators';
+import { intradayScoreV4, pivots, swingScoreV4 } from './signals4';
 import { backtestIntraday, ewmaVariance, fastRange, intradayPlanFrom, intradayScore, prepareSwingContext, swingPlanFrom, swingScore } from './strategy';
 
 const clip = (x, a = -1, b = 1) => Math.max(a, Math.min(b, x));
@@ -65,8 +66,13 @@ export function applyCues(D, cues) {
       cueAgainst: d * cueScore < -0.7,
     };
   };
-  const rank = (arr) => arr.map(enrich).sort((a, b) => (a.cueAgainst - b.cueAgainst) || b.pickScore - a.pickScore);
-  return { ...D, intraday: { longs: rank(D.intraday.longs).slice(0, 6), shorts: rank(D.intraday.shorts).slice(0, 4) }, cuesApplied: true };
+  const memo = new Map();
+  const en = (p) => { if (!memo.has(p.sym)) memo.set(p.sym, enrich(p)); return memo.get(p.sym); };
+  const rank = (arr = []) => arr.map(en).sort((a, b) => (a.cueAgainst - b.cueAgainst) || b.pickScore - a.pickScore);
+  const groups = D.intraday.groups ? Object.fromEntries(Object.entries(D.intraday.groups).map(([g, arr]) => [g, rank(arr).slice(0, 6)])) : null;
+  // Overall best: the strongest across every price group after the live cue
+  const pool = groups ? [...new Map([...D.intraday.longs, ...Object.values(D.intraday.groups).flat()].map((p) => [p.sym, p])).values()] : D.intraday.longs;
+  return { ...D, intraday: { ...D.intraday, longs: rank(pool).slice(0, 6), shorts: [], groups }, cuesApplied: true };
 }
 
 let comCache = null;
@@ -77,11 +83,14 @@ export async function commoditySnapshot() {
       const c = await loadCommodity(sym, '2y');
       const { completed: bars } = splitSession(c.bars);
       const I = addIndicators(bars), i = bars.length - 1;
-      const sc = intradayScore(bars, I, i);
-      const plan = intradayPlanFrom(sc, fastRange(bars, I, i, ewmaVariance(bars)), I.atr[i], bars[i].c);
-      const sw = swingScore(bars, I, i, prepareSwingContext(bars, null));
+      const P = pivots(bars);
+      const s4 = intradayScoreV4(bars, I, i, { P });
+      const sc = s4.dir > 0 && s4.quality < 62 ? { ...s4, dir: 0 } : s4;
+      const plan = intradayPlanFrom(sc, fastRange(bars, I, i, ewmaVariance(bars)), I.atr[i], bars[i].c, { prevHigh: bars[i].h });
+      const sw = swingScoreV4(bars, I, i, { P }, swingScore(bars, I, i, prepareSwingContext(bars, null)));
       const sp = swingPlanFrom(sw, bars, I, i, supportResistance(bars, I.atr[i]));
-      const bt = backtestIntraday(bars, I);
+      const memo = {};
+      const bt = backtestIntraday(bars, I, { scorer: (k) => { const x = (memo[k] ??= intradayScoreV4(bars, I, k, { P })); return x.dir > 0 && x.quality < 62 ? { ...x, dir: 0 } : x; } });
       return { sym, ...COMMODITIES[sym], price: c.price, d1: (bars[i].c / bars[i - 1].c - 1) * 100, intraday: plan, swing: sp, backtest: bt };
     } catch {
       return null;

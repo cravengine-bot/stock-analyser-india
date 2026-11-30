@@ -1,8 +1,6 @@
 name: Engine A/B test (v3 vs v4)
 on:
   workflow_dispatch:
-  push:
-    paths: ['scripts/ab.mjs', 'src/engine/signals4.js', 'src/engine/strategy.js', '.github/workflows/ab-test.yml']
 permissions:
   contents: write
 jobs:

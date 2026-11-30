@@ -89,27 +89,39 @@ export async function nseQuote(symbol) {
  * Official daily bhavcopy bars; `chunks` × 3 months. With `adjust`, splits/bonuses are
  * back-adjusted using NSE's own adjusted "previous close" on the ex-date.
  */
-export async function nseHistory(symbol, chunks = 2, { adjust = false } = {}) {
+export async function nseHistory(symbol, chunks = 2, { adjust = false, raw = false } = {}) {
   let end = 'today';
   const all = [];
   for (let k = 0; k < chunks; k++) {
     const j = await callTool(HIST, 'get_stock_history', { symbol: nseSymbol(symbol), months: 3, endDate: end });
     for (const d of j.data || []) {
-      if (d.series && d.series !== 'EQ' && d.series !== 'BE') continue;
+      // EQ/BE = mainboard, SM/ST = SME platform
+      if (d.series && !['EQ', 'BE', 'SM', 'ST'].includes(d.series)) continue;
       all.push({ date: d.date, o: d.open, h: d.high, l: d.low, c: d.close, pc: d.prevClose, v: d.volume });
     }
     if (!j.next_end_date) break;
     end = j.next_end_date;
   }
+  const bars = mergeBars([], all);
+  if (raw) return bars;
+  return adjust ? adjustBars(bars) : bars.map((b) => ({ ...b, t: Date.parse(b.date + 'T09:15:00+05:30') / 1000 }));
+}
+
+/** Merge bar lists by date (later lists win), sorted oldest → newest */
+export function mergeBars(a, b) {
   const byDate = {};
-  for (const b of all) byDate[b.date] = b;
-  const bars = Object.values(byDate).sort((a, b) => (a.date < b.date ? -1 : 1));
-  if (adjust) {
-    for (let k = bars.length - 1; k > 0; k--) {
-      const f = bars[k].pc / bars[k - 1].c;
-      if (isFinite(f) && f > 0 && Math.abs(f - 1) > 0.03) {
-        for (let j = 0; j < k; j++) { const b = bars[j]; b.o *= f; b.h *= f; b.l *= f; b.c *= f; b.pc *= f; b.v = b.v / f; }
-      }
+  for (const x of a) byDate[x.date] = x;
+  for (const x of b) byDate[x.date] = x;
+  return Object.values(byDate).sort((p, q) => (p.date < q.date ? -1 : 1));
+}
+
+/** Back-adjust for splits/bonuses using NSE's own previous close on the ex-date (returns a copy) */
+export function adjustBars(rawBars) {
+  const bars = rawBars.map((b) => ({ ...b }));
+  for (let k = bars.length - 1; k > 0; k--) {
+    const f = bars[k].pc / bars[k - 1].c;
+    if (isFinite(f) && f > 0 && Math.abs(f - 1) > 0.03) {
+      for (let j = 0; j < k; j++) { const b = bars[j]; b.o *= f; b.h *= f; b.l *= f; b.c *= f; b.pc *= f; b.v = b.v / f; }
     }
   }
   return bars.map((b) => ({ ...b, t: Date.parse(b.date + 'T09:15:00+05:30') / 1000 }));

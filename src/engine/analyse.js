@@ -8,7 +8,25 @@ import { loadPriceData } from './sources';
 import { nseCorporateActions } from './nse';
 import { predictRange } from './range';
 import { analyseNews, detectCatalysts, marketMood } from './sentiment';
-import { backtestIntraday, backtestSwing, intradayPlanFrom, intradayScore, prepareSwingContext, swingPlanFrom, swingScore, tf15From5m } from './strategy';
+import { backtestIntraday, backtestSwing, ewmaVariance, fastRange, intradayPlanFrom, prepareSwingContext, swingPlanFrom, swingScore, tf15From5m } from './strategy';
+import { intradayScoreV4, pivots, swingScoreV4 } from './signals4';
+import { fetchMarketData, stockExtras } from './daily';
+
+// Long-only intraday rule (chosen by A/B testing on NSE history): quality gate + market-trend filter
+export const INTRADAY_RULE = { minQuality: 62, needRegime: true };
+function niftyUpMap(nifty) {
+  const m = {};
+  if (!nifty?.length) return m;
+  const k = 2 / 21; let e = nifty[0].c;
+  nifty.forEach((b, j) => { const prev = e; e = b.c * k + e * (1 - k); m[b.date] = j > 20 && b.c > e && e >= prev; });
+  return m;
+}
+function gateIntraday(sc, date, niftyUp) {
+  if (sc.dir <= 0) return sc;
+  if (sc.quality < INTRADAY_RULE.minQuality) return { ...sc, dir: 0, filtered: `Quality ${sc.quality.toFixed(0)} is below ${INTRADAY_RULE.minQuality}` };
+  if (INTRADAY_RULE.needRegime && niftyUp[date] === false) return { ...sc, dir: 0, filtered: 'Nifty is not in an uptrend — long intraday setups are skipped on such days' };
+  return sc;
+}
 
 export const biasLabel = (s) => (s >= 40 ? 'Strongly bullish' : s >= 15 ? 'Bullish' : s > -15 ? 'Neutral' : s > -40 ? 'Bearish' : 'Strongly bearish');
 
@@ -89,13 +107,20 @@ const sliceI = (I, n) => Object.fromEntries(Object.entries(I).map(([k, a]) => [k
 export async function analyse(symbol, onStep = () => {}, opts = {}) {
   const commodity = isCommodity(symbol);
   onStep(commodity ? 'Fetching commodity prices…' : 'Fetching prices from NSE, BSE & Yahoo…');
-  const [px, niftyRes, vixRes] = await Promise.all([
+  const [px, niftyRes, vixRes, M] = await Promise.all([
     commodity ? loadCommodity(symbol) : loadPriceData(symbol),
     fetchDaily('^NSEI', '3y').catch(() => null),
     fetchDaily('^INDIAVIX', '3mo').catch(() => null),
+    commodity ? Promise.resolve(null) : fetchMarketData().catch(() => null),
   ]);
   const { bars, meta, price, check } = px;
-  if (bars.length < 260) throw new Error(`Only ${bars.length} days of history — need at least 260.`);
+  // New listings (< 260 sessions) get a short-history mode instead of an error
+  const newListing = !commodity && bars.length < 260 ? { days: bars.length, badge: `New listing — ${bars.length} of 260 days`, listingOpen: bars[0].o, listingHigh: bars[0].h, listingLow: bars[0].l, listedOn: bars[0].date } : null;
+  if (bars.length < 15) {
+    const e = new Error(`Listed only ${bars.length} sessions ago — too new for indicator analysis. Key levels: listing-day high ₹${bars[0]?.h?.toFixed(2)}, low ₹${bars[0]?.l?.toFixed(2)}.`);
+    e.newListing = newListing; throw e;
+  }
+  const extras = commodity ? null : stockExtras(M, symbol);
   const nifty = niftyRes?.bars || null;
   onStep('Fetching fundamentals & intraday…');
   const [info, intraday] = await Promise.all([commodity ? Promise.resolve({}) : fetchSummary(symbol), fetchIntraday(symbol)]);
@@ -131,7 +156,14 @@ export async function analyse(symbol, onStep = () => {}, opts = {}) {
     });
   }
   const gapHint = glob?.cue && glob.cue.r2Test > 0.02 ? glob.cue.gapPct / 100 : 0;
-  const range = predictRange(completed, Ic, live, mktRet, target, gapHint, { neural: opts.neural !== false, lstm: opts.lstm !== false });
+  let range;
+  try {
+    range = predictRange(completed, Ic, live, mktRet, target, gapHint, newListing ? { neural: false, lstm: false } : { neural: opts.neural !== false, lstm: opts.lstm !== false });
+    if (![range.low, range.high].every(isFinite)) throw new Error('range');
+  } catch {
+    const f = fastRange(completed, Ic, nC - 1, ewmaVariance(completed));
+    range = { targetDate: target, anchor: completed[nC - 1].c, anchorType: 'previous close', prevClose: completed[nC - 1].c, cueGapPct: 0, gapPct: null, ...f, estimates: {}, weights: {}, pivots: null, neural: null, sigmaPct: null, atr: Ic.atr[nC - 1], ml: null, realized: null, short: true };
+  }
 
   onStep('Reading the news…');
   const name = info.longName || meta.longName || meta.shortName || symbol.split('.')[0];
@@ -156,8 +188,13 @@ export async function analyse(symbol, onStep = () => {}, opts = {}) {
   const todayIst = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
   const liveInfo = live && tf15 && tf15.date === todayIst ? { open: tf15.open, orbHigh: tf15.orbHigh, orbLow: tf15.orbLow, price } : live ? { open: live.o } : null;
   const tf15Prev = tf15 && tf15.date !== todayIst ? tf15 : null;
-  const iSc = intradayScore(completed, Ic, nC - 1, { tf15: tf15Prev, live: liveInfo });
-  const intradayPlan = intradayPlanFrom(iSc, range, atrNow, price);
+  const niftyByDate = nifty && !commodity ? Object.fromEntries(nifty.map((b) => [b.date, b.c])) : null;
+  const niftyUp = commodity ? {} : niftyUpMap(nifty);
+  const vixNow = vixRes?.bars?.length ? vixRes.bars[vixRes.bars.length - 1].c : undefined;
+  const P = pivots(completed, newListing ? 2 : 3);
+  const iSc = gateIntraday(intradayScoreV4(completed, Ic, nC - 1, { P, tf15: tf15Prev, live: liveInfo, niftyByDate, vix: vixNow, deliveryPct: extras?.delivery?.pct, deliveryAvg: extras?.delivery?.avg }), completed[nC - 1].date, niftyUp);
+  const intradayPlan = intradayPlanFrom(iSc, range, atrNow, price, { prevHigh: completed[nC - 1].h });
+  if (iSc.filtered) intradayPlan.filtered = iSc.filtered;
   if (commodity) intradayPlan.timing = 'MCX trades about 9:00 AM–11:30 PM; levels use the international daily range, so treat them as approximate for MCX.';
   // Swing = technical + sentiment
   const ctx = prepareSwingContext(completed, nifty);
@@ -171,11 +208,16 @@ export async function analyse(symbol, onStep = () => {}, opts = {}) {
   const now = Date.now() / 1000;
   const ed = (info.earningsDate || []).find((t) => t > now - 86400 && t < now + 15 * 86400);
   if (ed) earningsSoon = new Date(ed * 1000).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
-  const sSc = swingScore(completed, Ic, nC - 1, {
+  const swingExtra = {
+    P, vix: vixNow, deliveryTrend: extras?.delivery?.trend, bulkDeal: extras?.deals?.signal || 0,
+    foSignal: extras?.fo?.buildup ? { s: extras.fo.s, label: `${extras.fo.buildup} (futures OI ${extras.fo.oiChgPct > 0 ? '+' : ''}${extras.fo.oiChgPct}%)` } : null,
+  };
+  const sSc = swingScoreV4(completed, Ic, nC - 1, swingExtra, swingScore(completed, Ic, nC - 1, {
     ...ctx, sectorRs, news: news.articles.length ? Math.max(-1, Math.min(1, news.score * 2 + catalysts.score * 0.5)) : null,
     global: glob?.cue ? globalScore / 100 : null, fund: commodity || !fund.table.length ? null : fund.score / 100, earningsSoon,
-  });
+  }));
   let swingPlan = swingPlanFrom(sSc, completed, Ic, nC - 1, sr);
+  if (newListing && nC < 50) swingPlan = { ...swingPlan, side: 'WAIT', headline: 'Swing plan after ~50 sessions of trading', entry: null, stop: null, targets: [], rr: null, note: `Only ${nC} sessions of history — trend and swing levels are not reliable yet.` };
   // Official NSE corporate actions: a split/bonus/rights ex-date changes the price basis and invalidates levels
   let corpActions = [];
   if (!commodity && symbol.endsWith('.NS')) {
@@ -194,7 +236,12 @@ export async function analyse(symbol, onStep = () => {}, opts = {}) {
     swingPlan = { ...swingPlan, side: 'WAIT', headline: `Corporate action ahead: ${corpActions.map((a) => `${a.purpose} (ex ${a.exDate})`).join(', ')}`, entry: null, stop: null, targets: [], rr: null,
       note: 'A split/bonus/rights ex-date falls inside the swing window; price levels will change on that date. Reassess after the ex-date.' };
   }
-  const backtest = { intraday: backtestIntraday(completed, Ic), swing: backtestSwing(completed, Ic, ctx) };
+  const memoI = {};
+  const scorerI = (k) => (memoI[k] ??= gateIntraday(intradayScoreV4(completed, Ic, k, { P, niftyByDate }), completed[k].date, niftyUp));
+  const scorerS = (k) => swingScoreV4(completed, Ic, k, { P }, swingScore(completed, Ic, k, { weekly: ctx.weekly, wEma: ctx.wEma, niftyByDate }));
+  const backtest = newListing
+    ? { intraday: { trades: 0, note: 'New listing — not enough history to backtest' }, swing: { trades: 0, note: 'New listing — not enough history to backtest' } }
+    : { intraday: backtestIntraday(completed, Ic, { scorer: scorerI }), swing: backtestSwing(completed, Ic, ctx, { scorer: scorerS }) };
   const plans = { intraday: intradayPlan, swing: swingPlan, exits: exitSignals(completed, Ic, range) };
 
   return {
@@ -203,6 +250,6 @@ export async function analyse(symbol, onStep = () => {}, opts = {}) {
     marketState: marketState(), asOf: new Date(), price, changePct: (price / prevClose - 1) * 100, prevClose,
     bars, I, intraday, vwapLine, tf15, signals, techScore, techLabel: biasLabel(techScore), ...sr, patterns, fib, range, plans, backtest,
     news, newsScore, catalysts, mood, fund, risk, global: glob, globalScore, check, earningsSoon, sectorRs, corpActions,
-    combined, combinedLabel: biasLabel(combined),
+    combined, combinedLabel: biasLabel(combined), newListing, extras, iScore: iSc, sScore: sSc, engine: 'v4',
   };
 }
