@@ -45,3 +45,19 @@ export function marketStatus(now = new Date()) {
   if (mins >= 555 && mins < 930) return { state: 'open', reason: 'Market open (9:15 AM–3:30 PM)' };
   return { state: 'closed', reason: mins < 540 ? 'Opens at 9:15 AM' : 'Closed for the day', next: mins < 540 ? date : nextTradingDay(date) };
 }
+
+/** Countdown to the next open (9:15 IST) or to today's close (3:30 PM IST) */
+export function marketCountdown(now = new Date()) {
+  const st = marketStatus(now);
+  const istMs = now.getTime() + 19800000;
+  const at = (date, h, m) => Date.parse(`${date}T00:00:00Z`) + (h * 60 + m) * 60e3; // IST wall clock in "fake UTC"
+  const today = new Date(istMs).toISOString().slice(0, 10);
+  let target, label;
+  if (st.state === 'open') { target = at(today, 15, 30); label = 'Closes in'; }
+  else if (st.state === 'pre-open') { target = at(today, 9, 15); label = 'Opens in'; }
+  else { target = at(st.next || nextTradingDay(today, true), 9, 15); label = 'Opens in'; }
+  const mins = Math.max(0, Math.round((target - istMs) / 60e3));
+  const d = Math.floor(mins / 1440), h = Math.floor((mins % 1440) / 60), m = mins % 60;
+  const text = d ? `${d}d ${h}h ${m}m` : h ? `${h}h ${m}m` : `${m}m`;
+  return { ...st, label, text, mins };
+}

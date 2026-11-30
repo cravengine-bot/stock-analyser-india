@@ -1,15 +1,16 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Animated, PanResponder, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { TopBar, useApp } from '../appctx';
 import { marketStatus } from '../engine/holidays';
 import { fetchQuotes } from '../engine/quotes';
 import { useStored } from '../store';
-import { C, inr, signed, tone } from '../theme';
+import { C, fmt, inr, signed, tone } from '../theme';
 import { Badge, Card, LiveLabel, styles } from './Stock';
 
 export function WatchlistScreen() {
   const { watch, saveWatch, run, openMenu, openPage, feed } = useApp();
   const [alerts] = useStored('alerts', []);
+  const [sort, setSort] = useState('added');
   const [Q, setQ] = useState({}), [loading, setLoading] = useState(false), [at, setAt] = useState(null), [st, setSt] = useState(marketStatus());
   const load = useCallback(async () => {
     if (!watch.length) return;
@@ -25,7 +26,17 @@ export function WatchlistScreen() {
   // which watched stocks appear in today's setups
   const picks = new Set([...(feed.D?.intraday.longs || []), ...Object.values(feed.D?.intraday.groups || {}).flat()].map((p) => `${p.sym}.NS`));
   const swings = new Set([...(feed.D?.swing || []), ...Object.values(feed.D?.swingGroups || {}).flat()].map((p) => `${p.sym}.NS`));
-  const remove = (w) => Alert.alert('Remove from watchlist?', w.name || w.symbol, [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => saveWatch((l) => l.filter((x) => x.symbol !== w.symbol)) }]);
+  const removeNow = (w) => saveWatch((l) => l.filter((x) => x.symbol !== w.symbol));
+  const remove = (w) => Alert.alert('Remove from watchlist?', w.name || w.symbol, [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => removeNow(w) }]);
+  const sorted = useMemo(() => {
+    const L = [...watch];
+    const chg = (w) => Q[w.symbol]?.changePct ?? -Infinity;
+    if (sort === 'gainers') L.sort((a, b) => chg(b) - chg(a));
+    if (sort === 'losers') L.sort((a, b) => chg(a) - chg(b));
+    if (sort === 'name') L.sort((a, b) => a.symbol.localeCompare(b.symbol));
+    if (sort === 'price') L.sort((a, b) => (Q[b.symbol]?.price ?? 0) - (Q[a.symbol]?.price ?? 0));
+    return L;
+  }, [watch, Q, sort]);
   const active = (alerts || []).filter((a) => !a.triggered);
   return (
     <View style={{ flex: 1 }}>
@@ -38,10 +49,18 @@ export function WatchlistScreen() {
             <Text style={[styles.small, { marginTop: 4 }]}>Open any stock and tap ☆ to add it. Tap 🔔 on a stock to set a price alert.</Text>
           </Card>
         )}
-        {watch.map((w) => {
+        {watch.length > 1 && (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+            {[['added', 'Recently added'], ['gainers', 'Top gainers'], ['losers', 'Top losers'], ['name', 'Name A–Z'], ['price', 'Price']].map(([k, l]) => (
+              <Pressable key={k} onPress={() => setSort(k)} style={[styles.chip, { paddingVertical: 5 }, sort === k && { backgroundColor: C.blue }]}><Text style={{ color: C.text, fontSize: 12 }}>{l}</Text></Pressable>
+            ))}
+          </View>
+        )}
+        {sorted.map((w) => {
           const q = Q[w.symbol];
           return (
-            <Pressable key={w.symbol} onPress={() => run(w.symbol)} onLongPress={() => remove(w)} style={[styles.pick, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+            <SwipeRow key={w.symbol} onDelete={() => removeNow(w)}>
+            <Pressable onPress={() => run(w.symbol)} onLongPress={() => remove(w)} style={[styles.pick, { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 0 }]}>
               <View style={{ flex: 1 }}>
                 <Text style={{ color: C.text, fontWeight: '800' }}>{w.symbol.replace(/\.(NS|BO)$/, '')}</Text>
                 <Text style={styles.small} numberOfLines={1}>{w.name}</Text>
@@ -54,16 +73,43 @@ export function WatchlistScreen() {
               <View style={{ alignItems: 'flex-end' }}>
                 <Text style={{ color: C.text, fontWeight: '700' }}>{q ? inr(q.price) : '…'}</Text>
                 {q?.changePct != null && <Text style={{ color: tone(q.changePct), fontSize: 12, fontWeight: '700' }}>{signed(q.changePct)}</Text>}
+                {q && Number.isFinite(q.high) && Number.isFinite(q.low) && <Text style={styles.small}>L {fmt(q.low)} · H {fmt(q.high)}</Text>}
               </View>
             </Pressable>
+            </SwipeRow>
           );
         })}
-        {watch.length > 0 && <Text style={[styles.small, { marginTop: 8 }]}>Long-press a stock to remove it. Prices refresh every minute while the market is open (NSE official quotes, 1–3 min delay).</Text>}
+        {watch.length > 0 && <Text style={[styles.small, { marginTop: 8 }]}>Swipe a stock left (or long-press it) to remove it. Prices refresh every minute while the market is open (NSE official quotes, 1–3 min delay).</Text>}
         <Pressable onPress={() => openPage('alerts')} style={[styles.pick, { flexDirection: 'row', alignItems: 'center' }]}>
           <Text style={{ color: C.text, fontWeight: '700', flex: 1 }}>🔔 Price alerts ({active.length} active)</Text>
           <Text style={{ color: C.blue }}>Manage →</Text>
         </Pressable>
       </ScrollView>
+    </View>
+  );
+}
+
+/** Swipe left to reveal a red Delete button (built on React Native's own gesture tools) */
+function SwipeRow({ children, onDelete }) {
+  const x = useRef(new Animated.Value(0)).current;
+  const open = useRef(false);
+  const snap = (to) => { open.current = to !== 0; Animated.spring(x, { toValue: to, useNativeDriver: true, bounciness: 0 }).start(); };
+  const pan = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+    onPanResponderMove: (_, g) => x.setValue(Math.max(-140, Math.min(0, g.dx + (open.current ? -90 : 0)))),
+    onPanResponderRelease: (_, g) => {
+      const pos = g.dx + (open.current ? -90 : 0);
+      if (pos < -130) { Animated.timing(x, { toValue: -400, duration: 160, useNativeDriver: true }).start(() => onDelete()); }
+      else snap(pos < -45 ? -90 : 0);
+    },
+    onPanResponderTerminate: () => snap(0),
+  })).current;
+  return (
+    <View style={{ marginTop: 8 }}>
+      <Pressable onPress={onDelete} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 90, backgroundColor: C.red, borderRadius: 12, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ color: '#fff', fontWeight: '800' }}>Delete</Text>
+      </Pressable>
+      <Animated.View style={{ transform: [{ translateX: x }] }} {...pan.panHandlers}>{children}</Animated.View>
     </View>
   );
 }

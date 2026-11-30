@@ -1,0 +1,13 @@
+// Shown once after each update ("What's new"). Newest first.
+export const CHANGELOG = {
+  '4.2.1': [
+    'What\'s new: this card appears once after every update, so you can see the update really arrived.',
+    'Market countdown on Home: "Opens in…" or "Closes in…" (NSE hours and holidays).',
+    'Watchlist: sort by % change, name or price; swipe a stock left to delete it; day high and low on each row.',
+    'Share a setup: tap Share on any pick or plan to send its entry, stop-loss and targets on WhatsApp or anywhere.',
+  ],
+  '4.2.0': [
+    'The app updates itself: a green "Update available" bar appears when a new version is out.',
+    'Every release is tested on an Android emulator before it reaches your phone.',
+  ],
+};

@@ -19,6 +19,7 @@ import { AlertSheet, PaperSheet } from './src/screens/Sheets';
 import { toggleWatch, useStored } from './src/store';
 import { C } from './src/theme';
 import { UpdateBanner } from './src/updates';
+import { WhatsNew } from './src/whatsnew';
 import { Ctx, TopBar } from './src/appctx';
 
 
@@ -212,6 +213,7 @@ function Main() {
         <MenuDrawer open={menu} onClose={() => setMenu(false)} onPick={(p) => ctx.openPage(p)} />
         <AlertSheet target={alertFor} onClose={() => setAlertFor(null)} />
         <PaperSheet target={paperFor} onClose={() => setPaperFor(null)} />
+        {!process.env.EXPO_PUBLIC_AUTOTEST && <WhatsNew />}
       </SafeAreaView>
     </Ctx.Provider>
   );

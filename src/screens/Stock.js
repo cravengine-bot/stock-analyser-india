@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Keyboard, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Share, Keyboard, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { marketStatus } from '../engine/holidays';
 import { fetchQuote } from '../engine/quotes';
 import { LineChart, RangeBars, ScoreBar } from '../components/Charts';
@@ -15,6 +15,22 @@ import { C, dayName, fmt, inr, signed, tone } from '../theme';
 export const POPULAR = ['RELIANCE', 'TCS', 'HDFCBANK', 'INFY', 'ICICIBANK', 'SBIN', 'ITC', 'BHARTIARTL', 'LT', 'AXISBANK'];
 const TABS = ['Overview', 'Levels', 'Chart', 'Indicators', 'Global', 'News', 'Fundamentals', 'Risk', 'Data'];
 const PERIODS = [['1M', 22], ['3M', 64], ['6M', 126], ['1Y', 250]];
+
+/** Share a setup's levels as plain text (WhatsApp, Telegram, SMS…) */
+export function shareSetup({ sym, name, plan, kind = 'Intraday', price }) {
+  if (!plan) return;
+  const L = [];
+  L.push(`📈 ${sym}${name && name !== sym ? ` (${name})` : ''} — ${kind} ${plan.side}`);
+  if (plan.headline) L.push(plan.headline);
+  if (Number.isFinite(price)) L.push(`Price: ₹${fmt(price)}`);
+  if (plan.entry != null) L.push(`Entry: ₹${fmt(plan.entry)}${plan.entryZone ? ` (zone ₹${fmt(plan.entryZone[0])}–${fmt(plan.entryZone[1])})` : ''}`);
+  if (plan.stop != null) L.push(`Stop-loss: ₹${fmt(plan.stop)}`);
+  (plan.targets || []).forEach((t, i) => L.push(`Target ${i + 1}: ₹${fmt(t)}`));
+  if (Number.isFinite(plan.rr)) L.push(`Reward:risk ${fx(plan.rr, 1)} : 1`);
+  if (Number.isFinite(plan.quality)) L.push(`Setup quality ${Math.round(plan.quality)}/100 (${scoreLabel(plan.quality).text})`);
+  L.push('', 'From Stock Analyser India — rules-based setups for education, not investment advice.');
+  Share.share({ message: L.join('\n') }).catch(() => {});
+}
 
 // Safe number formatting: never throws on null / undefined / NaN
 export const fx = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : '—');
@@ -56,6 +72,9 @@ export function PickCard({ p, run, swing }) {
         <Badge text={p.side} color={sideColor(p.side)} />
         <QualityTag q={p.quality} small />
         <Text style={[styles.small, { flex: 1, textAlign: 'right' }]}>rank {Math.round(p.pickScore)}</Text>
+        <Pressable hitSlop={8} onPress={() => shareSetup({ sym: p.sym, name: p.name, plan: p, kind: swing ? 'Swing' : 'Intraday', price: p.price })} style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: C.card2 }}>
+          <Text style={{ color: C.blue, fontSize: 12, fontWeight: '700' }}>Share</Text>
+        </Pressable>
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
         <Text style={styles.kv}>Entry <Text style={{ color: '#60a5fa' }}>{fmt(p.entry)}</Text></Text>
@@ -241,14 +260,19 @@ function planLevels(plan, R) {
   return L;
 }
 
-export function PlanCard({ plan, compact, bt }) {
+export function PlanCard({ plan, compact, bt, share }) {
   const [why, setWhy] = useState(false);
   const sc = sideColor(plan.side);
   return (
     <Card title={`${plan.kind} plan`}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
         <Badge text={plan.side} color={sc} />
-        <Text style={{ color: C.text, fontWeight: '700', flexShrink: 1 }}>{plan.headline}</Text>
+        <Text style={{ color: C.text, fontWeight: '700', flexShrink: 1, flex: 1 }}>{plan.headline}</Text>
+        {share && plan.entry != null && (
+          <Pressable hitSlop={8} onPress={() => shareSetup({ ...share, plan, kind: plan.kind })} style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: C.card2 }}>
+            <Text style={{ color: C.blue, fontSize: 12, fontWeight: '700' }}>Share</Text>
+          </Pressable>
+        )}
       </View>
       {plan.quality != null && (
         <>
@@ -320,7 +344,7 @@ function Overview({ A, W, morning }) {
     <>
       <RangeHero R={A.range} />
       {morning && <MorningPlanCard m={morning} live={morning.kind === 'swing' ? A.plans.swing : A.plans.intraday} />}
-      <PlanCard plan={A.plans.intraday} compact />
+      <PlanCard plan={A.plans.intraday} compact share={{ sym: A.symbol.replace(/\.(NS|BO)$/, ''), name: A.name, price: A.price }} />
       <Card title={`Overall: ${A.combinedLabel}`}>
         <ScoreBar label="Overall" value={A.combined} />
         <ScoreBar label={`Technical · ${A.techLabel}`} value={A.techScore} />
@@ -360,8 +384,8 @@ function LevelsTab({ R, A, W, morning }) {
       <RangeHero R={R} />
       {A.corpActions?.length > 0 && <Card><Text style={{ color: C.amber }}>⚠ Corporate action: {A.corpActions.map((a) => `${a.purpose} — ex-date ${a.exDate}`).join(', ')}. Prices adjust on the ex-date; levels computed before it won't apply after.</Text></Card>}
       {morning && <MorningPlanCard m={morning} live={morning.kind === 'swing' ? A.plans.swing : A.plans.intraday} />}
-      <PlanCard plan={A.plans.intraday} bt={A.backtest.intraday} />
-      <PlanCard plan={A.plans.swing} bt={A.backtest.swing} />
+      <PlanCard plan={A.plans.intraday} bt={A.backtest.intraday} share={{ sym: A.symbol.replace(/\.(NS|BO)$/, ''), name: A.name, price: A.price }} />
+      <PlanCard plan={A.plans.swing} bt={A.backtest.swing} share={{ sym: A.symbol.replace(/\.(NS|BO)$/, ''), name: A.name, price: A.price }} />
       <ExtrasCard E={A.extras} />
       {A.plans.exits.length > 0 && (
         <Card title="Entry / exit signals right now">

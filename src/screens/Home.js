@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { TopBar, useApp } from '../appctx';
 import { Icon } from '../components/Icons';
-import { upcomingHolidays } from '../engine/holidays';
+import { marketCountdown, upcomingHolidays } from '../engine/holidays';
 import { CUE_SYMBOLS } from '../engine/morning';
 import { C, dayName, fmt, inr, signed, tone } from '../theme';
 import { Card, heat, LiveLabel, PickCard, Row, styles } from './Stock';
@@ -30,6 +30,7 @@ export function HomeScreen() {
       <TopBar title="Markets" onMenu={openMenu} right={<Pressable onPress={() => goTab('search')} hitSlop={10}><Icon name="search" /></Pressable>} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 30 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => reload(true)} tintColor={C.text} />}>
         <LiveLabel st={st} at={updated} />
+        <Countdown />
         <Text style={[styles.small, { marginTop: 2 }]}>{D ? scanLine(D) : loading ? 'Loading today\'s setups…' : ''}</Text>
         {D && !fresh && <Text style={[styles.small, { color: C.amber }]}>Latest available setups. The next scan runs about 7:30–8:00 AM on the next trading day.</Text>}
         {rawErr && <Card style={{ marginTop: 8 }}><Text style={styles.muted}>Morning setups unavailable: {rawErr}</Text></Card>}
@@ -144,6 +145,20 @@ export function HomeScreen() {
         )}
         <Text style={[styles.small, { marginTop: 12 }]}>Rules-based technical setups for education and research, not investment advice or a SEBI-registered recommendation. Data: NSE (official), Yahoo Finance, Google News.</Text>
       </ScrollView>
+    </View>
+  );
+}
+
+function Countdown() {
+  const [c, setC] = useState(marketCountdown());
+  useEffect(() => { const t = setInterval(() => setC(marketCountdown()), 30e3); return () => clearInterval(t); }, []);
+  const open = c.state === 'open';
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6, backgroundColor: open ? '#14532d' : C.card, alignSelf: 'flex-start', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 }}>
+      <Text style={{ fontSize: 13 }}>{open ? '🟢' : '⏰'}</Text>
+      <Text style={{ color: C.text, fontWeight: '800' }}>{c.label} {c.text}</Text>
+      {!open && c.next && <Text style={styles.small}>· {dayName(c.next)}, 9:15 AM</Text>}
+      {open && <Text style={styles.small}>· 3:30 PM close</Text>}
     </View>
   );
 }
