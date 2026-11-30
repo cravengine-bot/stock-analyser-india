@@ -52,6 +52,6 @@ jobs:
           mkdir -p /tmp/out && cp /tmp/logcat.txt /tmp/screen.png /tmp/pid.txt /tmp/out/ 2>/dev/null || true
           grep -E "FATAL|AndroidRuntime|ReactNativeJS|Exception|Error|expo" /tmp/logcat.txt | head -400 > /tmp/out/errors.txt || true
           git config user.name test-bot && git config user.email test-bot@users.noreply.github.com
-          git fetch origin ab-results:ab-results && git checkout -q ab-results
-          D="emu-${GITHUB_SHA::7}"; mkdir -p $D && cp /tmp/out/* $D/
+          git fetch origin ab-results:ab-results && git worktree add /tmp/res ab-results
+          cd /tmp/res && D="emu-${GITHUB_SHA::7}"; mkdir -p $D && cp /tmp/out/* $D/
           git add $D && git commit -qm "emulator $D" && git push -q origin ab-results
