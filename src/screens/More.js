@@ -344,7 +344,7 @@ function UpdatesPage({ onBack }) {
       <TopBar title="App updates" onBack={onBack} />
       <ScrollView contentContainerStyle={{ padding: 16 }}>
         <Card title="This app">
-          <Row k="App version" v="4.1.0" />
+          <Row k="App version" v="4.1.1" />
           <Row k="Small updates" v={info.enabled ? 'On' : 'Off in this build'} color={info.enabled ? C.green : C.amber} />
           {info.enabled && <Row k="Running" v={info.embedded ? 'Built-in code (no small update yet)' : `Update from ${info.createdAt ? info.createdAt.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}`} />}
           {info.enabled && <Row k="Channel · runtime" v={`${info.channel || '—'} · ${info.runtime || '—'}`} />}

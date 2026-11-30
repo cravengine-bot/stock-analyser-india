@@ -54,8 +54,16 @@ export function fastRange(bars, I, i, ewmaVar) {
   const ku = [], kd = [];
   for (let j = Math.max(26, i - 120); j <= i; j++) {
     const ap = I.atr[j - 1] / bars[j - 1].c;
+    if (!(ap > 0)) continue;
     ku.push((bars[j].h / bars[j - 1].c - 1) / ap);
     kd.push((1 - bars[j].l / bars[j - 1].c) / ap);
+  }
+  if (!ku.length || !Number.isFinite(I.atr[i]) || !Number.isFinite(ewmaVar[i])) {
+    // short history (new listings): average daily high/low distance from the previous close
+    let up = 0, dn = 0, n = 0;
+    for (let j = Math.max(1, i - 20); j <= i; j++) { up += bars[j].h / bars[j - 1].c - 1; dn += 1 - bars[j].l / bars[j - 1].c; n++; }
+    const u = n ? up / n : 0.015, d = n ? dn / n : 0.015;
+    return { low: pc * (1 - d), high: pc * (1 + u), wideLow: pc * (1 - 2 * d), wideHigh: pc * (1 + 2 * u) };
   }
   ku.sort((x, y) => x - y); kd.sort((x, y) => x - y);
   const mu = ku[Math.floor(ku.length / 2)], md = kd[Math.floor(kd.length / 2)];

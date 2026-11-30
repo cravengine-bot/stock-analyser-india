@@ -86,7 +86,7 @@ function useMarketFeed() {
 }
 
 function Main() {
-  const [tab, setTab] = useState('home');
+  const [tab, setTab] = useState(process.env.EXPO_PUBLIC_AUTOTEST_Q ? 'search' : 'home'); // autotest: emulator-only builds
   const [page, setPage] = useState(null); // a "More" sub-page
   const [stock, setStock] = useState(null); // { A, ctx }
   const [busy, setBusy] = useState(null), [err, setErr] = useState(null);

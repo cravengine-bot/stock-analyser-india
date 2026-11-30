@@ -1,14 +1,14 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import Svg, { Line, Path, Polyline, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Line, Path, Polyline, Rect, Text as SvgText } from './SafeSvg';
 import { C } from '../theme';
 
-const toPts = (vals, x, y) => vals.map((v, i) => (isFinite(v) ? `${x(i)},${y(v)}` : null)).filter(Boolean).join(' ');
+const toPts = (vals, x, y) => (vals || []).map((v, i) => { if (!Number.isFinite(v)) return null; const a = x(i), b = y(v); return Number.isFinite(a) && Number.isFinite(b) ? `${a},${b}` : null; }).filter(Boolean).join(' ');
 
 export function CandleChart({ bars, overlays = [], levels = [], width, height = 260 }) {
   const pad = { l: 4, r: 52, t: 8, b: 16 };
   const vals = bars.flatMap((b) => [b.h, b.l]).concat(overlays.flatMap((o) => o.data.filter(isFinite)));
-  const lo = Math.min(...vals), hi = Math.max(...vals);
+  const fin = vals.filter(Number.isFinite); const lo = fin.length ? Math.min(...fin) : 0, hi = fin.length ? Math.max(...fin) : 1;
   const w = width - pad.l - pad.r, h = height - pad.t - pad.b;
   const step = w / bars.length;
   const x = (i) => pad.l + i * step + step / 2;
@@ -80,7 +80,7 @@ export function LineChart({ data, width, height = 90, color = C.blue, bands = []
 // Horizontal low→high bars for each range estimator
 export function RangeBars({ rows, anchor, width }) {
   const all = rows.flatMap((r) => [r.low, r.high]).concat(anchor);
-  const lo = Math.min(...all), hi = Math.max(...all);
+  const fin = all.filter(Number.isFinite); const lo = fin.length ? Math.min(...fin) : 0, hi = fin.length ? Math.max(...fin) : 1;
   const labelW = 0, pad = 50, w = width - pad * 2;
   const x = (v) => pad + ((v - lo) / (hi - lo || 1)) * w;
   const rowH = 30;

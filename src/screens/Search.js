@@ -12,7 +12,7 @@ const POPULAR_ETF = ['NIFTYBEES', 'BANKBEES', 'GOLDBEES', 'SILVERBEES', 'JUNIORB
 export function SearchScreen() {
   const { run, recent, feed, openMenu } = useApp();
   const [mode, setMode] = useState('stocks');
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(process.env.EXPO_PUBLIC_AUTOTEST_Q || '');
   const [res, setRes] = useState([]), [busy, setBusy] = useState(false), [fund, setFund] = useState(null), [fErr, setFErr] = useState(null);
   const etfs = feed.M?.etfs || [];
   useEffect(() => {
@@ -39,6 +39,12 @@ export function SearchScreen() {
     return () => { live = false; clearTimeout(t); };
   }, [q, mode]);
 
+  // emulator-only autotest: press "search" a few seconds after the results load
+  useEffect(() => {
+    if (!process.env.EXPO_PUBLIC_AUTOTEST_SUBMIT || !res.length) return;
+    const t = setTimeout(() => submit(), 4000);
+    return () => clearTimeout(t);
+  }, [res.length]);
   const openFund = async (f) => {
     Keyboard.dismiss(); setFErr(null); setFund({ loading: true, name: f.name });
     try { setFund(await analyseFund(f.code)); } catch (e) { setFund(null); setFErr(`${f.name}: ${e.message}`); }

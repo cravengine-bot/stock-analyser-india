@@ -164,7 +164,7 @@ export async function analyse(symbol, onStep = () => {}, opts = {}) {
   let range;
   try {
     range = predictRange(completed, Ic, live, mktRet, target, gapHint, newListing ? { neural: false, lstm: false } : { neural: opts.neural !== false, lstm: opts.lstm !== false });
-    if (![range.low, range.high].every(isFinite)) throw new Error('range');
+    if (![range.low, range.high, range.wideLow, range.wideHigh].every(Number.isFinite)) throw new Error('range');
   } catch {
     const f = fastRange(completed, Ic, nC - 1, ewmaVariance(completed));
     range = { targetDate: target, anchor: completed[nC - 1].c, anchorType: 'previous close', prevClose: completed[nC - 1].c, cueGapPct: 0, gapPct: null, ...f, estimates: {}, weights: {}, pivots: null, neural: null, sigmaPct: null, atr: Ic.atr[nC - 1], ml: null, realized: null, short: true };
