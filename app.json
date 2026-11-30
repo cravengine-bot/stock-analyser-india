@@ -2,7 +2,7 @@
   "expo": {
     "name": "Stock Analyser India",
     "slug": "stock-analyser-india",
-    "version": "4.2.2",
+    "version": "4.3.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -44,7 +44,7 @@
         }
       ]
     ],
-    "runtimeVersion": "4.1",
+    "runtimeVersion": "4.3",
     "updates": {
       "enabled": true,
       "checkAutomatically": "ON_LOAD",

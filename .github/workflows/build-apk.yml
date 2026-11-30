@@ -5,7 +5,9 @@ name: Build Android APK
 on:
   push:
     branches: [main]
-    paths: ['App.js', 'index.js', 'app.json', 'package.json', 'package-lock.json', 'src/**', 'assets/**', 'scripts/release-meta.mjs', '.github/workflows/build-apk.yml']
+    # Full APK only when the Android side changes. Code-only changes go out as small updates (ota-update.yml).
+    # When a native package is added, also bump "runtimeVersion" in app.json.
+    paths: ['index.js', 'app.json', 'package.json', 'package-lock.json', 'assets/**', 'scripts/release-meta.mjs', '.github/workflows/build-apk.yml']
   workflow_dispatch:
 
 permissions:
@@ -36,6 +38,12 @@ jobs:
           grep -q '"projectId"' app.json || npx --yes eas-cli@latest init --non-interactive --force
           node scripts/setup-updates.mjs
           npx --yes eas-cli@latest channel:create production --non-interactive || true
+          # keep the project link in the repo so small updates use the same project
+          if ! git diff --quiet app.json; then
+            git config user.name "stock-build-bot"; git config user.email "stock-build-bot@users.noreply.github.com"
+            git add app.json && git commit -qm "Link app to Expo updates [skip ci]"
+            git pull -q --rebase origin main && git push -q origin HEAD:main || echo "could not push the link (will retry next build)"
+          fi
       - run: node scripts/release-meta.mjs stamp
       - run: npx expo prebuild --platform android --no-install
         env:

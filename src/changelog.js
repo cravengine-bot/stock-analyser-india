@@ -1,5 +1,9 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '4.3.0': [
+    'Small updates are switched on: most future updates are about 1–2 MB, download by themselves in the background, and are ready the next time you open the app (or tap the blue "Update ready" bar).',
+    'Full downloads (the green bar) are now needed only when the app\'s Android parts change.',
+  ],
   '4.2.2': [
     'Smooth animations: screens fade and slide in, stock pages slide in from the right, the ☰ menu slides from the left, and tab switches animate.',
     'Setup cards appear one after another and shrink slightly when pressed; the bottom bar icon pops and gets an underline.',

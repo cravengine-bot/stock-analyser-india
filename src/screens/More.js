@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { checkAlerts } from '../alerts';
 import { checkForAppUpdate, updatesInfo, useApkUpdate } from '../updates';
+import { JS_VERSION } from '../version';
 import { TopBar, useApp } from '../appctx';
 import { Icon } from '../components/Icons';
 import { fetchDaily, googleNews } from '../engine/data';
@@ -348,7 +349,8 @@ function UpdatesPage({ onBack }) {
       <TopBar title="App updates" onBack={onBack} />
       <ScrollView contentContainerStyle={{ padding: 16 }}>
         <Card title="This app">
-          <Row k="Version" v={`${info.version || '—'} (build ${info.build || '—'})`} />
+          <Row k="Version" v={JS_VERSION} />
+          <Row k="Android app (APK)" v={`${info.version || '—'} · build ${info.build || '—'}`} />
           {apk.info ? <Row k="Newest version" v={`${apk.info.version} (build ${apk.info.versionCode})`} color={C.green} /> : <Row k="Status" v="Up to date" color={C.green} />}
           {info.enabled && <Row k="Small code updates" v={info.embedded ? 'On · none yet' : `On · from ${info.createdAt ? info.createdAt.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}`} />}
         </Card>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
-import { installedVersion, installedBuild } from './appupdate';
+import { installedBuild } from './appupdate';
+import { JS_VERSION } from './version';
 import { CHANGELOG } from './changelog';
 import { getStored, setStored } from './store';
 import { C } from './theme';
@@ -9,7 +10,7 @@ import { C } from './theme';
 export function WhatsNew() {
   const [show, setShow] = useState(null);
   useEffect(() => {
-    const v = installedVersion();
+    const v = JS_VERSION;
     if (!v || !CHANGELOG[v]) return;
     getStored('seenVersion', null).then((seen) => { if (seen !== v) setShow(v); });
   }, []);
@@ -21,7 +22,7 @@ export function WhatsNew() {
         <View style={{ backgroundColor: '#0f1729', borderRadius: 18, padding: 20, borderWidth: 1, borderColor: C.grid, maxHeight: '80%' }}>
           <Text style={{ fontSize: 30 }}>🎉</Text>
           <Text style={{ color: C.text, fontSize: 20, fontWeight: '800', marginTop: 4 }}>Updated to {show}</Text>
-          <Text style={{ color: C.green, fontSize: 12, marginTop: 2 }}>✓ The update reached your phone (build {installedBuild()})</Text>
+          <Text style={{ color: C.green, fontSize: 12, marginTop: 2 }}>✓ The update reached your phone (app build {installedBuild()})</Text>
           <Text style={{ color: C.text, fontWeight: '700', marginTop: 14, marginBottom: 6 }}>What's new</Text>
           <ScrollView>
             {CHANGELOG[show].map((t, i) => <Text key={i} style={{ color: C.text, fontSize: 13, lineHeight: 20, marginBottom: 6 }}>• {t}</Text>)}
