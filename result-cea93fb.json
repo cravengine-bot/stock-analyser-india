@@ -1,0 +1,120 @@
+{
+  "stocks": 0,
+  "results": {
+    "i3": {
+      "all": {
+        "trades": 0,
+        "winRate": 0,
+        "avgR": 0,
+        "pf": null,
+        "totalR": 0
+      },
+      "older": {
+        "trades": 0,
+        "winRate": 0,
+        "avgR": 0,
+        "pf": null,
+        "totalR": 0
+      },
+      "newer": {
+        "trades": 0,
+        "winRate": 0,
+        "avgR": 0,
+        "pf": null,
+        "totalR": 0
+      }
+    },
+    "i3long": {
+      "all": {
+        "trades": 0,
+        "winRate": 0,
+        "avgR": 0,
+        "pf": null,
+        "totalR": 0
+      },
+      "older": {
+        "trades": 0,
+        "winRate": 0,
+        "avgR": 0,
+        "pf": null,
+        "totalR": 0
+      },
+      "newer": {
+        "trades": 0,
+        "winRate": 0,
+        "avgR": 0,
+        "pf": null,
+        "totalR": 0
+      }
+    },
+    "i4long": {
+      "all": {
+        "trades": 0,
+        "winRate": 0,
+        "avgR": 0,
+        "pf": null,
+        "totalR": 0
+      },
+      "older": {
+        "trades": 0,
+        "winRate": 0,
+        "avgR": 0,
+        "pf": null,
+        "totalR": 0
+      },
+      "newer": {
+        "trades": 0,
+        "winRate": 0,
+        "avgR": 0,
+        "pf": null,
+        "totalR": 0
+      }
+    },
+    "s3": {
+      "all": {
+        "trades": 0,
+        "winRate": 0,
+        "avgR": 0,
+        "pf": null,
+        "totalR": 0
+      },
+      "older": {
+        "trades": 0,
+        "winRate": 0,
+        "avgR": 0,
+        "pf": null,
+        "totalR": 0
+      },
+      "newer": {
+        "trades": 0,
+        "winRate": 0,
+        "avgR": 0,
+        "pf": null,
+        "totalR": 0
+      }
+    },
+    "s4": {
+      "all": {
+        "trades": 0,
+        "winRate": 0,
+        "avgR": 0,
+        "pf": null,
+        "totalR": 0
+      },
+      "older": {
+        "trades": 0,
+        "winRate": 0,
+        "avgR": 0,
+        "pf": null,
+        "totalR": 0
+      },
+      "newer": {
+        "trades": 0,
+        "winRate": 0,
+        "avgR": 0,
+        "pf": null,
+        "totalR": 0
+      }
+    }
+  }
+}
