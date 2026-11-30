@@ -1,6 +1,8 @@
 name: Engine A/B test (v3 vs v4)
 on:
   workflow_dispatch:
+  push:
+    paths: ['scripts/ab.mjs']
 permissions:
   contents: write
 jobs:
