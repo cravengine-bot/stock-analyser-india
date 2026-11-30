@@ -8,7 +8,7 @@ import { loadPriceData } from './sources';
 import { nseCorporateActions } from './nse';
 import { predictRange } from './range';
 import { analyseNews, detectCatalysts, marketMood } from './sentiment';
-import { backtestIntraday, backtestSwing, ewmaVariance, fastRange, intradayPlanFrom, prepareSwingContext, swingPlanFrom, swingScore, tf15From5m } from './strategy';
+import { backtestIntraday, backtestSwing, ewmaVariance, fastRange, intradayPlanFrom, intradayScore, prepareSwingContext, swingPlanFrom, swingScore, tf15From5m } from './strategy';
 import { intradayScoreV4, pivots, swingScoreV4 } from './signals4';
 import { fetchMarketData, stockExtras } from './daily';
 
@@ -20,6 +20,11 @@ function niftyUpMap(nifty) {
   const k = 2 / 21; let e = nifty[0].c;
   nifty.forEach((b, j) => { const prev = e; e = b.c * k + e * (1 - k); m[b.date] = j > 20 && b.c > e && e >= prev; });
   return m;
+}
+// Intraday SELL side: the v3 short rules (A/B on 97 stocks: gated v4 buys + v3 sells = +0.069R/trade vs +0.044R for v3 alone)
+function withShorts(sc4, sc3) {
+  if (sc4.dir > 0 || !sc3 || sc3.dir >= 0) return sc4;
+  return { ...sc3, engine: 'v3 short rules', filtered: undefined };
 }
 function gateIntraday(sc, date, niftyUp) {
   if (sc.dir <= 0) return sc;
@@ -192,7 +197,9 @@ export async function analyse(symbol, onStep = () => {}, opts = {}) {
   const niftyUp = commodity ? {} : niftyUpMap(nifty);
   const vixNow = vixRes?.bars?.length ? vixRes.bars[vixRes.bars.length - 1].c : undefined;
   const P = pivots(completed, newListing ? 2 : 3);
-  const iSc = gateIntraday(intradayScoreV4(completed, Ic, nC - 1, { P, tf15: tf15Prev, live: liveInfo, niftyByDate, vix: vixNow, deliveryPct: extras?.delivery?.pct, deliveryAvg: extras?.delivery?.avg }), completed[nC - 1].date, niftyUp);
+  const iSc = withShorts(
+    gateIntraday(intradayScoreV4(completed, Ic, nC - 1, { P, tf15: tf15Prev, live: liveInfo, niftyByDate, vix: vixNow, deliveryPct: extras?.delivery?.pct, deliveryAvg: extras?.delivery?.avg }), completed[nC - 1].date, niftyUp),
+    intradayScore(completed, Ic, nC - 1, { tf15: tf15Prev, live: liveInfo }));
   const intradayPlan = intradayPlanFrom(iSc, range, atrNow, price, { prevHigh: completed[nC - 1].h });
   if (iSc.filtered) intradayPlan.filtered = iSc.filtered;
   if (commodity) intradayPlan.timing = 'MCX trades about 9:00 AM–11:30 PM; levels use the international daily range, so treat them as approximate for MCX.';
@@ -237,7 +244,7 @@ export async function analyse(symbol, onStep = () => {}, opts = {}) {
       note: 'A split/bonus/rights ex-date falls inside the swing window; price levels will change on that date. Reassess after the ex-date.' };
   }
   const memoI = {};
-  const scorerI = (k) => (memoI[k] ??= gateIntraday(intradayScoreV4(completed, Ic, k, { P, niftyByDate }), completed[k].date, niftyUp));
+  const scorerI = (k) => (memoI[k] ??= withShorts(gateIntraday(intradayScoreV4(completed, Ic, k, { P, niftyByDate }), completed[k].date, niftyUp), intradayScore(completed, Ic, k)));
   const scorerS = (k) => swingScoreV4(completed, Ic, k, { P }, swingScore(completed, Ic, k, { weekly: ctx.weekly, wEma: ctx.wEma, niftyByDate }));
   const backtest = newListing
     ? { intraday: { trades: 0, note: 'New listing — not enough history to backtest' }, swing: { trades: 0, note: 'New listing — not enough history to backtest' } }

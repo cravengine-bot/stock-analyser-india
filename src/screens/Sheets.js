@@ -47,7 +47,7 @@ export function AlertSheet({ target, onClose }) {
     if (!target) return;
     setDone(false);
     const p = target.plan;
-    if (p?.side === 'BUY' && p.entry) { setOp(target.price > p.entry ? 'below' : 'above'); setPrice(String(p.entry)); }
+    if ((p?.side === 'BUY' || p?.side === 'SELL') && p.entry) { setOp(target.price > p.entry ? 'below' : 'above'); setPrice(String(p.entry)); }
     else { setOp('above'); setPrice(target.price ? (Math.round(target.price * 1.02 * 20) / 20).toFixed(2) : ''); }
   }, [target]);
   if (!target) return null;
@@ -57,7 +57,7 @@ export function AlertSheet({ target, onClose }) {
     await saveAlerts((l) => [newAlert({ symbol: target.symbol, name: target.name, op, price: v, base: target.price }), ...(l || [])].slice(0, 100));
     setDone(true); setTimeout(onClose, 700);
   };
-  const quick = target.plan?.side === 'BUY' ? [['Entry', target.plan.entry], ['Stop', target.plan.stop], ['Target 1', target.plan.targets?.[0]]].filter(([, x]) => isFinite(x)) : [];
+  const quick = ['BUY', 'SELL'].includes(target.plan?.side) ? [['Entry', target.plan.entry], ['Stop', target.plan.stop], ['Target 1', target.plan.targets?.[0]]].filter(([, x]) => isFinite(x)) : [];
   return (
     <Sheet visible={!!target} onClose={onClose} title={`Price alert · ${target.symbol.replace(/\.(NS|BO)$/, '')}`}>
       <Text style={[styles.small, { marginBottom: 8 }]}>Now {inr(target.price)}</Text>
@@ -78,36 +78,41 @@ export function AlertSheet({ target, onClose }) {
 
 export function PaperSheet({ target, onClose }) {
   const [acct, saveAcct] = useStored('paper', null);
+  const [side, setSide] = useState('BUY');
   const [kind, setKind] = useState('Intraday'), [qty, setQty] = useState(''), [sl, setSl] = useState(''), [tg, setTg] = useState(''), [msg, setMsg] = useState(null);
   const A = acct || freshAccount();
+  useEffect(() => { if (target) setSide(target.plan?.side === 'SELL' ? 'SELL' : 'BUY'); }, [target]);
+  useEffect(() => { if (side === 'SELL') setKind('Intraday'); }, [side]);
   useEffect(() => {
     if (!target) return;
     setMsg(null);
     const plan = kind === 'Intraday' ? target.plan : target.swing;
-    const stop = plan?.side === 'BUY' ? plan.stop : null;
+    const match = plan?.side === side;
+    const stop = match ? plan.stop : null;
     setSl(stop ? String(stop) : '');
-    setTg(plan?.side === 'BUY' && plan.targets?.[0] ? String(plan.targets[0]) : '');
+    setTg(match && plan.targets?.[0] ? String(plan.targets[0]) : '');
     // default size: risk 1% of capital to the stop, capped by cash; else ₹1 lakh worth
-    const risk = stop && target.price > stop ? target.price - stop : null;
+    const risk = stop && Math.abs(target.price - stop) > 0 ? Math.abs(target.price - stop) : null;
     const n = risk ? Math.floor((0.01 * (A.cash + 0)) / risk) : Math.floor(100000 / target.price);
     setQty(String(Math.max(1, Math.min(n, Math.floor((A.cash * (kind === 'Intraday' ? 5 : 1)) / target.price)))));
-  }, [target, kind]);
+  }, [target, kind, side]);
   if (!target) return null;
   const q = parseInt(qty, 10), value = q * target.price;
   const margin = kind === 'Intraday' ? value / 5 : value; // intraday: 5× leverage like most brokers (MIS)
-  const fee = isFinite(value) ? charges(kind, 'BUY', value) : 0;
+  const fee = isFinite(value) ? charges(kind, side, value) : 0;
   const ok = q > 0 && margin + fee <= A.cash;
   const buy = async () => {
     await saveAcct((a0) => {
       const a = a0 || freshAccount();
-      const pos = { id: `${Date.now()}`, symbol: target.symbol, name: target.name, kind, qty: q, entry: target.price, margin, stop: parseFloat(sl) || null, target: parseFloat(tg) || null, openedAt: Date.now(), day: new Date(Date.now() + 19800000).toISOString().slice(0, 10), fees: fee };
+      const pos = { id: `${Date.now()}`, symbol: target.symbol, name: target.name, kind, side, qty: q, entry: target.price, margin, stop: parseFloat(sl) || null, target: parseFloat(tg) || null, openedAt: Date.now(), day: new Date(Date.now() + 19800000).toISOString().slice(0, 10), fees: fee };
       return { ...a, cash: a.cash - margin - fee, positions: [pos, ...a.positions] };
     });
-    setMsg('Bought ✓ — see More → Paper trading'); setTimeout(onClose, 900);
+    setMsg(`${side === 'BUY' ? 'Bought' : 'Sold short'} ✓ — see More → Paper trading`); setTimeout(onClose, 900);
   };
   return (
-    <Sheet visible={!!target} onClose={onClose} title={`Paper buy · ${target.symbol.replace(/\.(NS|BO)$/, '')}`}>
-      <Seg items={[['Intraday', 'Intraday (MIS)'], ['Delivery', 'Delivery (CNC)']]} value={kind} onChange={setKind} />
+    <Sheet visible={!!target} onClose={onClose} title={`Paper ${side === 'BUY' ? 'buy' : 'short sell'} · ${target.symbol.replace(/\.(NS|BO)$/, '')}`}>
+      <Seg items={[['BUY', 'Buy'], ['SELL', 'Sell (short)']]} value={side} onChange={setSide} />
+      {side === 'BUY' ? <Seg items={[['Intraday', 'Intraday (MIS)'], ['Delivery', 'Delivery (CNC)']]} value={kind} onChange={setKind} /> : <Text style={[styles.small, { marginBottom: 8 }]}>Short selling is intraday only (MIS) — squared off the same day.</Text>}
       <Row k="Price (latest)" v={inr(target.price)} />
       <Row k="Virtual cash available" v={inr(A.cash, 0)} />
       <Field label="Quantity" value={qty} onChange={setQty} hint={`Value ${inr(value || 0, 0)} · ${kind === 'Intraday' ? `margin ${inr(margin || 0, 0)} (5×)` : 'full amount'} · charges ≈ ${inr(fee)}`} />
@@ -116,7 +121,7 @@ export function PaperSheet({ target, onClose }) {
         <View style={{ flex: 1 }}><Field label="Target (₹, optional)" value={tg} onChange={setTg} /></View>
       </View>
       <Text style={styles.small}>{kind === 'Intraday' ? 'Intraday positions are squared off automatically at the day\'s close price if you don\'t exit by 3:20 PM.' : 'Delivery positions are held until you sell them.'} Stop and target are applied when the app sees the price cross them. Virtual money only.</Text>
-      {msg ? <Text style={{ color: C.green, marginTop: 8 }}>{msg}</Text> : <Btn text={`Buy ${q > 0 ? q : ''}`} color={C.green} onPress={buy} disabled={!ok} />}
+      {msg ? <Text style={{ color: C.green, marginTop: 8 }}>{msg}</Text> : <Btn text={`${side === 'BUY' ? 'Buy' : 'Sell short'} ${q > 0 ? q : ''}`} color={side === 'BUY' ? C.green : C.red} onPress={buy} disabled={!ok} />}
       {!ok && q > 0 && <Text style={[styles.small, { color: C.amber, marginTop: 4 }]}>Not enough virtual cash for this size.</Text>}
     </Sheet>
   );

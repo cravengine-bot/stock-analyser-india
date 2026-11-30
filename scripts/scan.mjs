@@ -118,6 +118,13 @@ async function loadBars(sym, session, chunks = 9) {
 // Long-only intraday engine chosen by the A/B test on real NSE history (scripts/ab.mjs)
 const INTRADAY = { minQuality: 62, needRegime: true };
 function intradayAt(bars, I, i, ctx, extra = {}) {
+  const s4 = longAt(bars, I, i, ctx, extra);
+  if (s4.dir > 0) return s4;
+  // SELL side: v3 short rules (A/B on 97 stocks: gated v4 buys + v3 sells beat v3 alone in both halves)
+  const s3 = intradayScore(bars, I, i);
+  return s3.dir < 0 ? { ...s3, engine: 'v3 short rules' } : s4;
+}
+function longAt(bars, I, i, ctx, extra = {}) {
   const sc = intradayScoreV4(bars, I, i, { P: extra.P, niftyByDate: ctx.niftyByDate, vix: extra.vix, deliveryPct: extra.deliveryPct, deliveryAvg: extra.deliveryAvg });
   if (sc.dir > 0 && (sc.quality < INTRADAY.minQuality || (INTRADAY.needRegime && ctx.niftyUp[bars[i].date] === false))) {
     return { ...sc, dir: 0, filtered: ctx.niftyUp[bars[i].date] === false ? 'Market (Nifty) not in an uptrend' : 'Quality below threshold' };
@@ -136,7 +143,9 @@ async function analyseStock(sym, sector, ctx, session, extra) {
   const rng = fastRange(bars, I, i, ewmaVariance(bars));
   const iPlan = intradayPlanFrom(iSc, rng, I.atr[i], bars[i].c, { prevHigh: bars[i].h });
   const memo = {};
-  const btI = backtestIntraday(bars, I, { scorer: (k) => (memo[k] ??= intradayAt(bars, I, k, ctx, { P })) });
+  const btI = backtestIntraday(bars, I, { keepList: true, scorer: (k) => (memo[k] ??= intradayAt(bars, I, k, ctx, { P })) });
+  const sideStat = (side) => { const t = (btI.list || []).filter((x) => x.side === side); return t.length ? { trades: t.length, avgR: t.reduce((a, x) => a + x.r, 0) / t.length, winRate: (100 * t.filter((x) => x.r > 0).length) / t.length } : { trades: 0, avgR: null }; };
+  btI.buy = sideStat('BUY'); btI.sell = sideStat('SELL'); delete btI.list;
   const sctx = prepareSwingContext(bars, ctx.nifty);
   const secSym = SECTOR_INDEX[sector]?.[0];
   let sectorRs = null;
@@ -325,7 +334,7 @@ async function main() {
     } catch { r.corpAction = null; }
   });
 
-  const regime = ctx.regime, intradayPicks = [], swingPicks = [], avoid = [];
+  const regime = ctx.regime, intradayPicks = [], swingPicks = [], shortPicks = [];
   for (const { r } of prelim) {
     const newsS = r.news ? clip(r.news.score * 2 + r.catalysts.score * 0.6) : 0;
     const sec = ctx.sectorScore[r.sector] ?? 0;
@@ -337,20 +346,36 @@ async function main() {
       deal: dealMap[r.sym] ? { netValueCr: dealMap[r.sym].netValueCr } : null,
     };
     // Intraday (long only): technicals lead; other factors confirm or veto. (+12% live pre-market cue added on the phone.)
-    if (r.iSc.dir > 0 && r.btI.trades >= 15) {
+    const longEdge = r.btI.buy.trades >= 8 ? r.btI.buy.avgR : null;
+    if (r.iSc.dir > 0 && r.btI.buy.trades >= 8) {
       const factors = {
-        technical: r.iSc.quality / 100, backtestEdge: clip((r.btI.avgR || 0) / 0.3), newsCatalyst: newsS,
+        technical: r.iSc.quality / 100, backtestEdge: clip((longEdge ?? 0) / 0.3), newsCatalyst: newsS,
         sector: sec, marketRegime: regime, volume: r.vr > 1.5 ? 0.5 : 0, foDelivery: clip(0.6 * (f?.s || 0) + (dl && dl.pct > Math.max(45, dl.avg * 1.15) ? 0.5 : 0)),
       };
       const base = 0.36 * factors.technical + 0.15 * factors.backtestEdge + 0.14 * factors.newsCatalyst + 0.09 * factors.sector + 0.06 * factors.marketRegime + 0.03 * factors.volume + 0.05 * factors.foDelivery;
-      const veto = (r.btI.avgR ?? 0) <= 0 || factors.newsCatalyst < -0.4 || !!r.corpAction || (f && f.s <= -1);
+      const veto = (longEdge ?? 0) <= 0 || factors.newsCatalyst < -0.4 || !!r.corpAction || (f && f.s <= -1);
       if (!veto) intradayPicks.push({
         sym: r.sym, ysym: r.ysym, name: NAMES[r.sym] || r.sym, sector: r.sector, price: r2(r.price), d1: r2(r.d1), dir: 1, baseScore: r2(base * 100), pickScore: r2(base * 100),
         group: groupOf(r.price), factors: Object.fromEntries(Object.entries(factors).map(([k, v]) => [k, r2(v)])), ...compact(r.iPlan), backtest: btCompact(r.btI), catalysts, ...extras,
+        sideBacktest: { side: 'BUY', trades: r.btI.buy.trades, avgR: r2(r.btI.buy.avgR), winRate: r2(r.btI.buy.winRate) },
         avgGapPct: r2(r.avgGapPct), hist: historyFor(r.bars), engine: 'v4',
         why: r.iSc.checks.filter((c) => c.s > 0).sort((a, b) => b.w - a.w).slice(0, 4).map((c) => c.why),
       });
-    } else if (r.iSc.dir < 0 && r.iSc.quality >= 65) avoid.push({ sym: r.sym, price: r2(r.price), quality: r2(r.iSc.quality) });
+    } else if (r.iSc.dir < 0 && r.btI.sell.trades >= 8) {
+      const shortEdge = r.btI.sell.trades >= 8 ? r.btI.sell.avgR : null;
+      const factors = {
+        technical: r.iSc.quality / 100, backtestEdge: clip((shortEdge ?? r.btI.avgR ?? 0) / 0.3), newsCatalyst: -newsS,
+        sector: -sec, marketRegime: -regime, volume: r.vr > 1.5 ? 0.5 : 0, foDelivery: clip(-0.6 * (f?.s || 0)),
+      };
+      const base = 0.36 * factors.technical + 0.15 * factors.backtestEdge + 0.14 * factors.newsCatalyst + 0.09 * factors.sector + 0.06 * factors.marketRegime + 0.03 * factors.volume + 0.05 * factors.foDelivery;
+      const veto = (shortEdge ?? r.btI.avgR ?? 0) <= 0 || factors.newsCatalyst < -0.4 || !!r.corpAction || (f && f.s >= 1);
+      if (!veto) shortPicks.push({
+        sym: r.sym, ysym: r.ysym, name: NAMES[r.sym] || r.sym, sector: r.sector, price: r2(r.price), d1: r2(r.d1), dir: -1, baseScore: r2(base * 100), pickScore: r2(base * 100),
+        group: groupOf(r.price), factors: Object.fromEntries(Object.entries(factors).map(([k, v]) => [k, r2(v)])), ...compact(r.iPlan), backtest: btCompact(r.btI), sideBacktest: r.btI.sell.trades ? { side: 'SELL', trades: r.btI.sell.trades, avgR: r2(r.btI.sell.avgR), winRate: r2(r.btI.sell.winRate) } : null,
+        catalysts, ...extras, avgGapPct: r2(r.avgGapPct), hist: historyFor(r.bars), engine: 'v3 short rules',
+        why: r.iSc.checks.filter((c) => c.s < 0).sort((a, b) => b.w - a.w).slice(0, 4).map((c) => c.why),
+      });
+    }
     // Swing: technical + sentiment (+ delivery, F&O, bulk deals)
     const sw = r.sv(r.i, { ...r.swExtra, news: r.news ? newsS : null });
     const sp = swingPlanFrom(sw, r.bars, r.I, r.i, supportResistance(r.bars, r.I.atr[r.i]));
@@ -365,10 +390,11 @@ async function main() {
     }
   }
   intradayPicks.sort((a, b) => b.pickScore - a.pickScore);
+  shortPicks.sort((a, b) => b.pickScore - a.pickScore);
   swingPicks.sort((a, b) => b.pickScore - a.pickScore);
   // Pools are wider than what's shown: the phone re-ranks with the live pre-market cue and shows up to 6 per group.
   const iGroups = topByGroup(intradayPicks, 9), sGroups = topByGroup(swingPicks, 6);
-  const longs = intradayPicks.slice(0, 10);
+  const longs = intradayPicks.slice(0, 10), shorts = shortPicks.slice(0, 10), sGroupsShort = topByGroup(shortPicks, 9);
 
   // New listings (< 260 sessions), mainboard + SME
   const newListings = (await pool(listings.slice(0, 60).map((L) => [L.sym, L]), 3, async ([, L]) => analyseNewListing(L, ctx, session))).filter((x) => x && !x.error)
@@ -382,7 +408,7 @@ async function main() {
   history.days = history.days.filter((d) => d.session !== session);
   history.days.push({
     session, generatedAt: new Date().toISOString(),
-    intraday: longs.slice(0, 6).map((p) => ({ sym: p.sym, ysym: p.ysym, side: p.side, style: p.style, chaseMax: p.chaseMax, targetR: p.targetR, entry: p.entry, stop: p.stop, targets: p.targets, quality: p.quality, baseScore: p.baseScore })),
+    intraday: [...longs.slice(0, 6), ...shorts.slice(0, 4)].map((p) => ({ sym: p.sym, ysym: p.ysym, side: p.side, style: p.style, chaseMax: p.chaseMax, targetR: p.targetR, entry: p.entry, stop: p.stop, targets: p.targets, quality: p.quality, baseScore: p.baseScore })),
     swing: swingPicks.slice(0, 6).map((p) => ({ sym: p.sym, ysym: p.ysym, side: p.side, headline: p.headline, entry: p.entry, stop: p.stop, targets: p.targets, quality: p.quality })),
   });
   history.days = history.days.slice(-120);
@@ -401,7 +427,7 @@ async function main() {
       nifty: fo.bySymbol.NIFTY ? { pcr: fo.bySymbol.NIFTY.pcr, maxPain: fo.bySymbol.NIFTY.maxPain, callWall: fo.bySymbol.NIFTY.callWall, putWall: fo.bySymbol.NIFTY.putWall } : null,
       bankNifty: fo.bySymbol.BANKNIFTY ? { pcr: fo.bySymbol.BANKNIFTY.pcr, maxPain: fo.bySymbol.BANKNIFTY.maxPain, callWall: fo.bySymbol.BANKNIFTY.callWall, putWall: fo.bySymbol.BANKNIFTY.putWall } : null,
     },
-    intraday: { longs, shorts: [], groups: iGroups, avoid: avoid.slice(0, 10) },
+    intraday: { longs, shorts, groups: iGroups, shortGroups: sGroupsShort },
     swing: swingPicks.slice(0, 6), swingGroups: sGroups,
     newListings: newListings.slice(0, 20),
     trackRecord: trackRecord(history.days.filter((d) => d.session < session)),
@@ -410,7 +436,7 @@ async function main() {
       intraday: d.intraday.map((p) => ({ sym: p.sym, side: p.side, result: p.outcome?.result, r: p.outcome?.r })),
       swing: d.swing.map((p) => ({ sym: p.sym, result: p.outcome?.result, r: p.outcome?.r })),
     })),
-    method: 'Long setups only. Intraday ranking: technical setup quality 36%, backtested edge 15%, news & catalysts 14%, live pre-market global cue 12% (on your phone), sector strength 9%, market trend 6%, F&O & delivery 5%, volume 3%. Swing: technical + sentiment quality 55% (includes delivery trend, F&O build-up, bulk deals), backtested edge 15%, news 15%, sector 10%, market trend 5%.',
+    method: 'Intraday buys and sells. Ranking: technical setup quality 36%, backtested edge 15%, news & catalysts 14%, live pre-market global cue 12% (on your phone), sector strength 9%, market trend 6%, F&O & delivery 5%, volume 3%. Swing: technical + sentiment quality 55% (includes delivery trend, F&O build-up, bulk deals), backtested edge 15%, news 15%, sector 10%, market trend 5%.',
     excludedForCorporateActions: prelim.filter(({ r }) => r.corpAction).map(({ r }) => ({ sym: r.sym, action: r.corpAction, dates: r.corpActionDates })),
     disclaimer: 'Rules-based technical setups for education and research. Not investment advice. Past results do not guarantee future performance.',
   };
@@ -424,7 +450,7 @@ async function main() {
   fs.writeFileSync(path.join(OUT, 'latest.json'), JSON.stringify(latest));
   fs.writeFileSync(path.join(OUT, 'market.json'), JSON.stringify(market));
   fs.writeFileSync(histFile, JSON.stringify(history));
-  log(`Done in ${latest.runSeconds}s — ${intradayPicks.length} intraday, ${swingPicks.length} swing, ${newListings.length} new listings`);
+  log(`Done in ${latest.runSeconds}s — ${intradayPicks.length} buys, ${shortPicks.length} sells, ${swingPicks.length} swing, ${newListings.length} new listings`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

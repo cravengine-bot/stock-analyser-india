@@ -18,16 +18,34 @@ import { WatchlistScreen } from './src/screens/Watchlist';
 import { AlertSheet, PaperSheet } from './src/screens/Sheets';
 import { toggleWatch, useStored } from './src/store';
 import { C } from './src/theme';
+import { UpdateBanner } from './src/updates';
 import { Ctx, TopBar } from './src/appctx';
 
 
 const NAV = [['home', 'Home', 'home'], ['setups', 'Setups', 'setups'], ['search', 'Search', 'search'], ['watch', 'Watchlist', 'star'], ['more', 'More', 'menu']];
 
+// If any screen throws, show the error instead of closing the app
+class ErrorBoundary extends React.Component {
+  constructor(p) { super(p); this.state = { err: null }; }
+  static getDerivedStateFromError(err) { return { err }; }
+  render() {
+    if (!this.state.err) return this.props.children;
+    return (
+      <SafeAreaView style={[styles.root, { padding: 20 }]}>
+        <Text style={{ color: C.text, fontSize: 18, fontWeight: '800' }}>Something went wrong</Text>
+        <Text selectable style={{ color: '#fca5a5', marginTop: 10, fontSize: 12 }}>{String(this.state.err?.stack || this.state.err).slice(0, 1500)}</Text>
+        <Pressable onPress={() => this.setState({ err: null })} style={[styles.chip, { marginTop: 16, alignSelf: 'flex-start' }]}><Text style={{ color: C.text }}>Try again</Text></Pressable>
+        <Text style={[styles.small, { marginTop: 12 }]}>Please send a screenshot of this screen so it can be fixed.</Text>
+      </SafeAreaView>
+    );
+  }
+}
+
 export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
-      <Main />
+      <ErrorBoundary><Main /></ErrorBoundary>
     </SafeAreaProvider>
   );
 }
@@ -142,6 +160,7 @@ function Main() {
   return (
     <Ctx.Provider value={ctx}>
       <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
+        <UpdateBanner />
         <View style={{ flex: 1 }}>
           {busy ? (
             <View style={styles.center}>

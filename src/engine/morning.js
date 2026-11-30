@@ -72,7 +72,8 @@ export function applyCues(D, cues) {
   const groups = D.intraday.groups ? Object.fromEntries(Object.entries(D.intraday.groups).map(([g, arr]) => [g, rank(arr).slice(0, 6)])) : null;
   // Overall best: the strongest across every price group after the live cue
   const pool = groups ? [...new Map([...D.intraday.longs, ...Object.values(D.intraday.groups).flat()].map((p) => [p.sym, p])).values()] : D.intraday.longs;
-  return { ...D, intraday: { ...D.intraday, longs: rank(pool).slice(0, 6), shorts: [], groups }, cuesApplied: true };
+    const sg = D.intraday.shortGroups ? Object.fromEntries(Object.entries(D.intraday.shortGroups).map(([g, arr]) => [g, rank(arr).slice(0, 6)])) : null;
+  return { ...D, intraday: { ...D.intraday, longs: rank(pool).slice(0, 6), shorts: rank(D.intraday.shorts || []).slice(0, 6), groups, shortGroups: sg }, cuesApplied: true };
 }
 
 let comCache = null;
@@ -85,12 +86,13 @@ export async function commoditySnapshot() {
       const I = addIndicators(bars), i = bars.length - 1;
       const P = pivots(bars);
       const s4 = intradayScoreV4(bars, I, i, { P });
-      const sc = s4.dir > 0 && s4.quality < 62 ? { ...s4, dir: 0 } : s4;
+      const s3 = intradayScore(bars, I, i);
+      const sc = s4.dir > 0 && s4.quality >= 62 ? s4 : s3.dir < 0 ? s3 : { ...s4, dir: 0 };
       const plan = intradayPlanFrom(sc, fastRange(bars, I, i, ewmaVariance(bars)), I.atr[i], bars[i].c, { prevHigh: bars[i].h });
       const sw = swingScoreV4(bars, I, i, { P }, swingScore(bars, I, i, prepareSwingContext(bars, null)));
       const sp = swingPlanFrom(sw, bars, I, i, supportResistance(bars, I.atr[i]));
       const memo = {};
-      const bt = backtestIntraday(bars, I, { scorer: (k) => { const x = (memo[k] ??= intradayScoreV4(bars, I, k, { P })); return x.dir > 0 && x.quality < 62 ? { ...x, dir: 0 } : x; } });
+      const bt = backtestIntraday(bars, I, { scorer: (k) => { const x = (memo[k] ??= intradayScoreV4(bars, I, k, { P })); if (x.dir > 0 && x.quality >= 62) return x; const y = intradayScore(bars, I, k); return y.dir < 0 ? y : { ...x, dir: 0 }; } });
       return { sym, ...COMMODITIES[sym], price: c.price, d1: (bars[i].c / bars[i - 1].c - 1) * 100, intraday: plan, swing: sp, backtest: bt };
     } catch {
       return null;

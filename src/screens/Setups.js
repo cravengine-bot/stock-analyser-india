@@ -12,9 +12,10 @@ export function SetupsScreen() {
   const { D, loading, updated, st, reload } = feed;
   const [seg, setSeg] = useState('intraday');
   const [group, setGroup] = useState('best');
+  const [side, setSide] = useState('BUY');
   const groups = D?.priceGroups || [];
   const list = !D ? [] : seg === 'intraday'
-    ? (group === 'best' ? D.intraday.longs : D.intraday.groups?.[group] || [])
+    ? (side === 'BUY' ? (group === 'best' ? D.intraday.longs : D.intraday.groups?.[group] || []) : (group === 'best' ? D.intraday.shorts || [] : D.intraday.shortGroups?.[group] || []))
     : seg === 'swing' ? (group === 'best' ? D.swing : D.swingGroups?.[group] || []) : [];
   return (
     <View style={{ flex: 1 }}>
@@ -40,16 +41,17 @@ export function SetupsScreen() {
         {!D && <Text style={[styles.muted, { marginTop: 10 }]}>{loading ? 'Loading…' : 'Setups unavailable right now.'}</Text>}
         {D && seg === 'intraday' && (
           <>
-            <Text style={[styles.small, { marginTop: 6 }]}>Buy setups only (shorts removed). A stock must reach setup quality ≥ 62, Nifty must be in an uptrend, and the rules must have a positive backtest on that stock. Up to 6 per price range.</Text>
-            {list.length ? list.slice(0, 6).map((p) => <PickCard key={p.sym} p={p} run={run} />) : <Text style={[styles.muted, { marginTop: 10 }]}>No buy setup passes every filter{group !== 'best' ? ' in this price range' : ''} today.</Text>}
-            {D.intraday.avoid?.length > 0 && (
-              <Card title="Avoid buying today" style={{ marginTop: 14 }}>
-                <Text style={[styles.small, { marginBottom: 4 }]}>Strong bearish intraday reads — not a short signal, just stay away from buying these today.</Text>
-                {D.intraday.avoid.map((a) => (
-                  <Pressable key={a.sym} onPress={() => run(`${a.sym}.NS`)}><Row k={a.sym} v={`${inr(a.price)} · bearish quality ${Math.round(a.quality)}`} color={C.red} /></Pressable>
-                ))}
-              </Card>
-            )}
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+              {[['BUY', 'Buy', C.green], ['SELL', 'Sell (short)', C.red]].map(([k, l, col]) => (
+                <Pressable key={k} onPress={() => setSide(k)} style={[styles.chip, { borderWidth: 1, borderColor: side === k ? col : C.grid, backgroundColor: side === k ? col + '33' : C.card }]}>
+                  <Text style={{ color: side === k ? col : C.muted, fontWeight: '800' }}>{l}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text style={[styles.small, { marginTop: 6 }]}>{side === 'BUY'
+              ? 'Buys need setup quality ≥ 62, Nifty in an uptrend, and a positive backtest of the buy rules on that stock.'
+              : 'Intraday shorts (square off the same day). They need the bearish rules to have a positive backtest on that stock, no strong positive news, and no F&O long build-up.'} Up to 6 per price range.</Text>
+            {list.length ? list.slice(0, 6).map((p) => <PickCard key={p.sym} p={p} run={run} />) : <Text style={[styles.muted, { marginTop: 10 }]}>No {side === 'BUY' ? 'buy' : 'sell'} setup passes every filter{group !== 'best' ? ' in this price range' : ''} today.</Text>}
           </>
         )}
         {D && seg === 'swing' && (

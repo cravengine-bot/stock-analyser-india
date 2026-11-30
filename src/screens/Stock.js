@@ -63,7 +63,7 @@ export function PickCard({ p, run, swing }) {
       </View>
       <Text style={[styles.small, { marginTop: 4 }]} numberOfLines={open ? 6 : 2}>
         {swing ? `Tech ${Math.round(p.tech)} · Sentiment ${Math.round(p.sentiment)} · ` : ''}
-        {p.backtest?.trades ? `Backtest: ${Math.round(p.backtest.winRate)}% wins, ${p.backtest.avgR > 0 ? '+' : ''}${p.backtest.avgR}R avg (${p.backtest.trades} trades)` : 'Backtest: too few trades'}
+        {(() => { const b = p.sideBacktest || p.backtest; return b?.trades ? `Backtest${p.sideBacktest ? ` (${p.sideBacktest.side === 'SELL' ? 'sells' : 'buys'})` : ''}: ${Math.round(b.winRate)}% wins, ${b.avgR > 0 ? '+' : ''}${b.avgR}R avg (${b.trades} trades)` : 'Backtest: too few trades'; })()}
         {p.preMarketPct != null ? ` · Live global cue ${signed(p.preMarketPct)}${p.cueAgainst ? ' ⚠ against the trade' : ''}` : ''}
       </Text>
       {(p.delivery || p.fo) && (

@@ -1,0 +1,27 @@
+name: Small update (over the air)
+# Code-only changes are published as a small update: installed apps download it in the
+# background and use it the next time they open. No new APK needed.
+on:
+  push:
+    branches: [main]
+    paths: ['App.js', 'src/**']
+  workflow_dispatch:
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install JS dependencies
+        run: npm ci || npm install
+      - name: Publish update
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then echo "EXPO_TOKEN secret not set — skipping"; exit 0; fi
+          if ! grep -q 'u.expo.dev' app.json; then echo "App not linked to EAS Update yet (build the APK once with EXPO_TOKEN set)"; exit 0; fi
+          npx --yes eas-cli@latest update --channel production --platform android --non-interactive \
+            --message "$(git log -1 --pretty=%s | cut -c1-200)"

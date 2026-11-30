@@ -10,9 +10,11 @@ import { getStored, setStored } from './store';
 
 export const ALERT_TASK = 'stock-price-alerts';
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
-});
+try {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+  });
+} catch {}
 
 export async function setupNotifications() {
   try {
@@ -56,9 +58,11 @@ export async function checkAlerts({ force = false } = {}) {
   return hits;
 }
 
-TaskManager.defineTask(ALERT_TASK, async () => {
-  try { await checkAlerts(); return BackgroundTask.BackgroundTaskResult.Success; } catch { return BackgroundTask.BackgroundTaskResult.Failed; }
-});
+try {
+  TaskManager.defineTask(ALERT_TASK, async () => {
+    try { await checkAlerts(); return BackgroundTask.BackgroundTaskResult.Success; } catch { return BackgroundTask.BackgroundTaskResult.Failed; }
+  });
+} catch {}
 
 export async function registerAlertTask() {
   try {

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { checkAlerts } from '../alerts';
+import { checkForAppUpdate, updatesInfo } from '../updates';
 import { TopBar, useApp } from '../appctx';
 import { Icon } from '../components/Icons';
 import { fetchDaily, googleNews } from '../engine/data';
@@ -19,6 +20,7 @@ export const MENU = [
   ['holidays', 'Market holidays', 'calendar', 'NSE trading holidays & market status'],
   ['track', 'Track record', 'trophy', 'How the published picks actually did'],
   ['guide', 'How setups are built', 'info', 'Score labels, rules, backtests, data sources'],
+  ['updates', 'App updates', 'rocket', 'Version and small over-the-air updates'],
 ];
 
 export function MoreScreen({ page, setPage }) {
@@ -31,6 +33,7 @@ export function MoreScreen({ page, setPage }) {
   if (page === 'holidays') return <HolidaysPage onBack={back} />;
   if (page === 'track') return <TrackPage onBack={back} />;
   if (page === 'guide') return <GuidePage onBack={back} />;
+  if (page === 'updates') return <UpdatesPage onBack={back} />;
   return (
     <View style={{ flex: 1 }}>
       <TopBar title="More" onMenu={openMenu} />
@@ -42,7 +45,7 @@ export function MoreScreen({ page, setPage }) {
             <Text style={{ color: C.muted }}>›</Text>
           </Pressable>
         ))}
-        <Text style={[styles.small, { marginTop: 16 }]}>Stock Analyser India v4 · Rules-based technical setups for education and research. Not investment advice or a SEBI-registered recommendation.</Text>
+        <Text style={[styles.small, { marginTop: 16 }]}>Stock Analyser India v4.1 · Rules-based technical setups for education and research. Not investment advice or a SEBI-registered recommendation.</Text>
       </ScrollView>
     </View>
   );
@@ -57,9 +60,11 @@ function PaperPage({ onBack }) {
   const A = acct || freshAccount();
   const [Q, setQ] = useState({}), [loading, setLoading] = useState(false);
   const closePos = useCallback((a, pos, price, reason) => {
-    const value = pos.qty * price, fee = charges(pos.kind, 'SELL', value);
-    const pnl = (price - pos.entry) * pos.qty - fee - (pos.fees || 0);
-    return { ...a, cash: a.cash + pos.margin + (price - pos.entry) * pos.qty - fee, positions: a.positions.filter((p) => p.id !== pos.id), history: [{ ...pos, exit: price, exitAt: Date.now(), reason, pnl }, ...a.history].slice(0, 200) };
+    const d = pos.side === 'SELL' ? -1 : 1;
+    const value = pos.qty * price, fee = charges(pos.kind, d > 0 ? 'SELL' : 'BUY', value);
+    const gross = d * (price - pos.entry) * pos.qty;
+    const pnl = gross - fee - (pos.fees || 0);
+    return { ...a, cash: a.cash + pos.margin + gross - fee, positions: a.positions.filter((p) => p.id !== pos.id), history: [{ ...pos, exit: price, exitAt: Date.now(), reason, pnl }, ...a.history].slice(0, 200) };
   }, []);
   const refresh = useCallback(async () => {
     if (!A.positions.length) return;
@@ -78,22 +83,23 @@ function PaperPage({ onBack }) {
         continue;
       }
       if (!isFinite(px)) continue;
-      if (pos.stop && px <= pos.stop) a = closePos(a, pos, pos.stop, 'Stop-loss');
-      else if (pos.target && px >= pos.target) a = closePos(a, pos, pos.target, 'Target');
+      const d = pos.side === 'SELL' ? -1 : 1;
+      if (pos.stop && d * (px - pos.stop) <= 0) a = closePos(a, pos, pos.stop, 'Stop-loss');
+      else if (pos.target && d * (px - pos.target) >= 0) a = closePos(a, pos, pos.target, 'Target');
     }
     if (a !== acct) await saveAcct(a);
     setLoading(false);
   }, [acct]);
   useEffect(() => { refresh(); }, [A.positions.length]);
   useEffect(() => { const t = setInterval(() => marketStatus().state === 'open' && refresh(), 60e3); return () => clearInterval(t); }, [refresh]);
-  const open = A.positions.map((p) => ({ ...p, px: Q[p.symbol]?.price, pnl: Q[p.symbol]?.price != null ? (Q[p.symbol].price - p.entry) * p.qty : null }));
+  const open = A.positions.map((p) => ({ ...p, px: Q[p.symbol]?.price, pnl: Q[p.symbol]?.price != null ? (p.side === 'SELL' ? -1 : 1) * (Q[p.symbol].price - p.entry) * p.qty : null }));
   const unreal = open.reduce((s, p) => s + (p.pnl || 0), 0);
   const equity = A.cash + open.reduce((s, p) => s + p.margin, 0) + unreal;
   const realised = A.history.reduce((s, h) => s + h.pnl, 0);
   const wins = A.history.filter((h) => h.pnl > 0).length;
-  const sell = (p) => Alert.alert(`Sell ${p.qty} ${p.symbol.replace(/\.(NS|BO)$/, '')}?`, p.px ? `at about ${inr(p.px)}` : 'price unavailable', [
+  const sell = (p) => Alert.alert(`${p.side === 'SELL' ? 'Buy back' : 'Sell'} ${p.qty} ${p.symbol.replace(/\.(NS|BO)$/, '')}?`, p.px ? `at about ${inr(p.px)}` : 'price unavailable', [
     { text: 'Cancel', style: 'cancel' },
-    { text: 'Sell', onPress: () => p.px && saveAcct((a) => closePos(a || freshAccount(), p, p.px, 'Manual exit')) },
+    { text: p.side === 'SELL' ? 'Buy back' : 'Sell', onPress: () => p.px && saveAcct((a) => closePos(a || freshAccount(), p, p.px, 'Manual exit')) },
   ]);
   const reset = () => Alert.alert('Reset paper account?', 'All positions and history are cleared and cash goes back to ₹10,00,000.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Reset', style: 'destructive', onPress: () => saveAcct(freshAccount()) }]);
   return (
@@ -115,6 +121,7 @@ function PaperPage({ onBack }) {
           <Pressable key={p.id} onPress={() => sell(p)} style={styles.pick}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Text style={{ color: C.text, fontWeight: '800', flex: 1 }}>{p.symbol.replace(/\.(NS|BO)$/, '')} <Text style={styles.small}>{p.qty} @ {fmt(p.entry)}</Text></Text>
+              {p.side === 'SELL' && <Badge text="SHORT" color={C.red} />}
               <Badge text={p.kind} color={p.kind === 'Intraday' ? C.amber : '#60a5fa'} />
             </View>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
@@ -123,7 +130,7 @@ function PaperPage({ onBack }) {
               <Text style={styles.kv}>Target {p.target ? fmt(p.target) : '—'}</Text>
               <Text style={{ color: tone(p.pnl), fontWeight: '700', fontSize: 12 }}>{p.pnl != null ? `${signed(p.pnl, 0, '')} ₹` : ''}</Text>
             </View>
-            <Text style={styles.small}>Tap to sell</Text>
+            <Text style={styles.small}>Tap to {p.side === 'SELL' ? 'buy back' : 'sell'}</Text>
           </Pressable>
         ))}
         <Text style={styles.h2}>History</Text>
@@ -131,7 +138,7 @@ function PaperPage({ onBack }) {
         {A.history.slice(0, 40).map((h) => (
           <View key={h.id + h.exitAt} style={[styles.row, { borderBottomWidth: 1, borderColor: C.grid }]}>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: C.text, fontSize: 13 }}>{h.symbol.replace(/\.(NS|BO)$/, '')} · {h.kind} · {h.qty} × {fmt(h.entry)} → {fmt(h.exit)}</Text>
+              <Text style={{ color: C.text, fontSize: 13 }}>{h.symbol.replace(/\.(NS|BO)$/, '')} · {h.side === 'SELL' ? 'Short · ' : ''}{h.kind} · {h.qty} × {fmt(h.entry)} → {fmt(h.exit)}</Text>
               <Text style={styles.small}>{h.reason} · {new Date(h.exitAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</Text>
             </View>
             <Text style={{ color: tone(h.pnl), fontWeight: '700' }}>{signed(h.pnl, 0, '')} ₹</Text>
@@ -300,10 +307,11 @@ function GuidePage({ onBack }) {
           <B>70–100 Strong · 55–69 Moderate · below 55 Weak (no trade).</B>
           <Pressable onPress={showScoreGuide}><Text style={{ color: C.blue, marginTop: 4 }}>Show the score guide</Text></Pressable>
         </Card>
-        <Card title="3 · Intraday (buy only)">
-          <B>Entry: a dip to the central pivot range (CPR) / support zone, confirmed by the first 15-minute candle. Stop: 0.3–0.6 ATR below. Target 1: at least 1.5× the risk.</B>
-          <B>Filters: quality ≥ 62, Nifty above a rising 20-day average, a positive backtest on that stock, no bad news, no split/bonus ex-date, and no F&O short build-up.</B>
-          <B>Honest note: across 97 Nifty stocks over about 2.5 years, these long-only rules were roughly break-even overall (the old short trades were where most of the edge was). That's why each stock must also show a positive backtest of its own, and why the track record is published.</B>
+        <Card title="3 · Intraday (buy and sell)">
+          <B>Buy: a dip to the central pivot range (CPR) / support, confirmed by the first 15-minute candle. Needs quality ≥ 62 and Nifty above a rising 20-day average. Stop 0.3–0.6 ATR below; Target 1 at least 1.5× the risk.</B>
+          <B>Sell (short): a rise to CPR / resistance on a bearish read, mirror-image levels; squared off the same day.</B>
+          <B>Each side must show a positive backtest on that stock; bad news, split/bonus ex-dates and opposite F&O build-up veto a pick.</B>
+          <B>Tested on 97 Nifty stocks over about 2.5 years: this mix averaged +0.069R per trade (profit factor 1.19) vs +0.044R for the previous version, and was better in both the older and newer halves.</B>
         </Card>
         <Card title="4 · Swing (days to weeks)">
           <B>70% technicals (weekly trend, 50/200-day trend, Ichimoku, relative strength, market structure, divergence, volume profile, delivery trend, F&O build-up, bulk deals) + 30% sentiment (news, catalysts, global cues, fundamentals).</B>
@@ -318,6 +326,34 @@ function GuidePage({ onBack }) {
           <B>Every plan is replayed on that stock's past daily candles with no look-ahead. If a day touched both the stop and the target, it counts as a stop. Gaps past the stop are skipped.</B>
         </Card>
         <Text style={styles.small}>For education and research. Not investment advice. Markets carry risk; size positions so a stop-loss hit is affordable.</Text>
+      </ScrollView>
+    </View>
+  );
+}
+
+function UpdatesPage({ onBack }) {
+  const info = updatesInfo();
+  const [msg, setMsg] = useState(null), [busy, setBusy] = useState(false);
+  const run = async (apply) => {
+    setBusy(true);
+    try { setMsg((await checkForAppUpdate({ apply })).text); } catch (e) { setMsg(`Couldn't check: ${e.message}`); }
+    setBusy(false);
+  };
+  return (
+    <View style={{ flex: 1 }}>
+      <TopBar title="App updates" onBack={onBack} />
+      <ScrollView contentContainerStyle={{ padding: 16 }}>
+        <Card title="This app">
+          <Row k="App version" v="4.1.0" />
+          <Row k="Small updates" v={info.enabled ? 'On' : 'Off in this build'} color={info.enabled ? C.green : C.amber} />
+          {info.enabled && <Row k="Running" v={info.embedded ? 'Built-in code (no small update yet)' : `Update from ${info.createdAt ? info.createdAt.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}`} />}
+          {info.enabled && <Row k="Channel · runtime" v={`${info.channel || '—'} · ${info.runtime || '—'}`} />}
+        </Card>
+        <Pressable disabled={busy} onPress={() => run(true)} style={{ backgroundColor: C.blue, borderRadius: 12, paddingVertical: 13, alignItems: 'center' }}>
+          <Text style={{ color: '#fff', fontWeight: '800' }}>{busy ? 'Checking…' : 'Check for updates now'}</Text>
+        </Pressable>
+        {msg && <Text style={[styles.muted, { marginTop: 10 }]}>{msg}</Text>}
+        <Text style={[styles.small, { marginTop: 14 }]}>The app checks for a small update every time it opens. New code downloads in the background and is used the next time you open the app (or tap the blue banner). Only changes to the app's native parts need a new APK download.</Text>
       </ScrollView>
     </View>
   );

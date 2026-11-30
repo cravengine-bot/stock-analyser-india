@@ -1,7 +1,7 @@
 name: Emulator launch test
 on:
   push:
-    paths: ['.github/workflows/emulator-test.yml']
+    branches: ['test/**']
   workflow_dispatch:
 permissions:
   contents: write
@@ -42,7 +42,9 @@ jobs:
             adb install -r android/app/build/outputs/apk/release/app-release.apk
             adb logcat -c
             adb shell monkey -p com.gsmurthy.stockanalyser -c android.intent.category.LAUNCHER 1
-            sleep 40
+            sleep 45
+            adb shell input tap 540 2280 || true
+            sleep 3
             adb logcat -d > /tmp/logcat.txt || true
             adb shell screencap -p /sdcard/s.png && adb pull /sdcard/s.png /tmp/screen.png || true
             adb shell pidof com.gsmurthy.stockanalyser > /tmp/pid.txt || echo "NOT RUNNING" > /tmp/pid.txt

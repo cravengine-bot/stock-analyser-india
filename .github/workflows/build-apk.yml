@@ -2,7 +2,9 @@ name: Build Android APK
 on:
   push:
     branches: [main, master]
-    paths: ['App.js', 'index.js', 'app.json', 'package.json', 'package-lock.json', 'src/**', 'assets/**']
+    # Full APK only when native parts change. Plain code changes go out as small over-the-air updates (ota-update.yml).
+    # If a native dependency changes, bump runtimeVersion in app.json so old installs don't get incompatible updates.
+    paths: ['index.js', 'app.json', 'package.json', 'package-lock.json', 'assets/**', '.github/workflows/build-apk.yml']
   workflow_dispatch:
 
 permissions:
@@ -22,6 +24,18 @@ jobs:
           java-version: 17
       - name: Install JS dependencies
         run: npm ci || npm install
+      - name: Link the app to Expo's update service (needs the EXPO_TOKEN secret)
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then echo "EXPO_TOKEN not set — building without small updates"; exit 0; fi
+          grep -q '"projectId"' app.json || npx --yes eas-cli@latest init --non-interactive --force
+          node scripts/setup-updates.mjs
+          npx --yes eas-cli@latest channel:create production --non-interactive || true
+          if ! git diff --quiet app.json; then
+            git config user.name "stock-build-bot"; git config user.email "stock-build-bot@users.noreply.github.com"
+            git add app.json && git commit -m "Link app to EAS Update [skip ci]" && git push || true
+          fi
       - name: Generate native Android project
         run: npx expo prebuild --platform android --no-install
         env:
