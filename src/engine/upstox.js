@@ -104,3 +104,14 @@ export async function upstoxSectors() {
     .map((d) => ({ name: (d.symbol || d.instrument_token.split('|')[1]).replace(/^Nifty /i, ''), pct: Math.round((d.net_change / (d.last_price - d.net_change)) * 10000) / 100 }))
     .sort((a, b) => b.pct - a.pct);
 }
+
+/** Today's 5-minute candles for an NSE stock, oldest first ({t,o,h,l,c,v}, t in seconds). [] when no token. */
+export async function upstoxIntraday(symbol, minutes = 5) {
+  const t = await upstoxToken();
+  if (!t || !symbol.endsWith('.NS')) return [];
+  const key = (await instrumentKeys())[symbol.slice(0, -3)];
+  if (!key) return [];
+  const data = await get(`/v3/historical-candle/intraday/${encodeURIComponent(key)}/minutes/${minutes}`, t);
+  return (data?.candles || []).map((c) => ({ t: Math.floor((typeof c[0] === 'number' ? (c[0] < 1e12 ? c[0] * 1000 : c[0]) : Date.parse(c[0])) / 1000), o: c[1], h: c[2], l: c[3], c: c[4], v: c[5] || 0 }))
+    .filter((b) => [b.o, b.h, b.l, b.c].every(Number.isFinite)).sort((a, b) => a.t - b.t);
+}

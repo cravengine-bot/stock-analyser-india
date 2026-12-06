@@ -177,7 +177,17 @@ async function analyseNewListing(L, ctx, session) {
     listingOpen: r2(first.o), listingHigh: r2(first.h), listingLow: r2(first.l), sinceListingPct: r2((bars[i].c / first.o - 1) * 100),
     high: r2(Math.max(...bars.map((b) => b.h))), low: r2(Math.min(...bars.map((b) => b.l))),
   };
-  if (n < 15) return { ...out, plan: null, note: 'Too new for indicator-based setups — watch the listing-day high/low as key levels.' };
+  if (n < 15) {
+    // Very new listings: a simple level-based plan (education; not backtested). Buy only above the
+    // previous day's high while the stock holds above its listing-day open; stop under the previous day's low.
+    const prev = bars[i], avgRange = bars.slice(-5).reduce((sum, b) => sum + (b.h - b.l), 0) / Math.min(5, n);
+    const tick = (x) => Math.round(x * 20) / 20;
+    if (prev.c > first.o && prev.c > (prev.h + prev.l) / 2) {
+      const entry = tick(prev.h * 1.001), stop = tick(Math.max(prev.l, entry - 1.5 * avgRange)), R = entry - stop;
+      if (R > 0) return { ...out, plan: { side: 'BUY', style: 'breakout', entry, stop, targets: [tick(entry + 1.5 * R), tick(entry + 2.5 * R)], rr: 1.5, headline: 'Breakout above yesterday\'s high' }, note: `Only ${n} days traded: level-based plan from the listing-day open and yesterday's range. Not backtested; use small size.` };
+    }
+    return { ...out, plan: null, note: `Only ${n} days traded and not holding above its listing-day open (${r2(first.o)}) with a strong close, so no plan. Watch the listing-day high ${r2(first.h)} and low ${r2(first.l)}.` };
+  }
   const I = addIndicators(bars);
   const sc = intradayScoreV4(bars, I, i, { P: pivots(bars, 2), niftyByDate: ctx.niftyByDate, vix: ctx.vix });
   const plan = intradayPlanFrom(sc, fastRange(bars, I, i, ewmaVariance(bars)), I.atr[i], bars[i].c, { prevHigh: bars[i].h });

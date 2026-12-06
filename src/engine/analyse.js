@@ -5,6 +5,7 @@ import { COMMODITIES, isCommodity, loadCommodity } from './commodities';
 import { SECTOR_INDEX } from './global';
 import { exitSignals } from './levels';
 import { loadPriceData } from './sources';
+import { upstoxIntraday } from './upstox';
 import { nseCorporateActions } from './nse';
 import { predictRange } from './range';
 import { analyseNews, detectCatalysts, marketMood } from './sentiment';
@@ -128,7 +129,7 @@ export async function analyse(symbol, onStep = () => {}, opts = {}) {
   const extras = commodity ? null : stockExtras(M, symbol);
   const nifty = niftyRes?.bars || null;
   onStep('Fetching fundamentals & intraday…');
-  const [info, intraday] = await Promise.all([commodity ? Promise.resolve({}) : fetchSummary(symbol), fetchIntraday(symbol)]);
+  const [info, intraday] = await Promise.all([commodity ? Promise.resolve({}) : fetchSummary(symbol), upstoxIntraday(symbol).catch(() => []).then((u) => (u.length ? u : fetchIntraday(symbol)))]); // Upstox real-time candles, Yahoo as backup
   const sectorSym = SECTOR_INDEX[info.sector]?.[0];
   const sectorBars = sectorSym ? (await fetchDaily(sectorSym, '1y').catch(() => null))?.bars : null;
 

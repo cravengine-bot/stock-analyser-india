@@ -1,5 +1,9 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '4.5.2': [
+    'Stock pages: the intraday chart now uses real-time 5-minute candles from Upstox (Yahoo as backup).',
+    'New listings under 15 days now get a simple plan: buy above yesterday\'s high only while the stock holds above its listing-day open, with a stop under yesterday\'s low. It is not backtested, so use small size.',
+  ],
   '4.5.1': [
     'Track record now shows every day of the last 30 days: how many morning picks passed, failed or never triggered, with a plain reason for each pick. Open More → Track record and tap a day.',
   ],
