@@ -1,10 +1,11 @@
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, BackHandler, Keyboard, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, AppState, BackHandler, Keyboard, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { checkAlerts, registerAlertTask, setupNotifications } from './src/alerts';
 import { Icon } from './src/components/Icons';
-import { Pulse, Screen, TabPop } from './src/components/Motion';
+import { Screen, TabPop } from './src/components/Motion';
+import { APP_NAME, APP_TAGLINE, Logo, LogoLoader } from './src/components/Logo';
 import { analyse } from './src/engine/analyse';
 import { fetchMarketData, fetchMorningPicks } from './src/engine/daily';
 import { marketStatus } from './src/engine/holidays';
@@ -143,7 +144,7 @@ function Main() {
     if (page) { setPage(null); return true; }
     if (tab !== 'home') { setTab('home'); return true; }
     // On Home: ask before leaving; the app only closes when you choose Quit
-    Alert.alert('Exit Stock Analyser India?', 'Do you want to close the app?', [
+    Alert.alert(`Exit ${APP_NAME}?`, 'Do you want to close the app?', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Quit', style: 'destructive', onPress: () => BackHandler.exitApp() },
     ], { cancelable: true });
@@ -194,11 +195,7 @@ function Main() {
         <View style={{ flex: 1 }}>
           {busy ? (
             <View style={styles.center}>
-              <Pulse style={{ alignItems: 'center' }}>
-                <ActivityIndicator size="large" color={C.blue} />
-                <Text style={{ color: C.text, fontWeight: '800', marginTop: 12, fontSize: 18 }}>{busy.symbol.replace(/\.(NS|BO)$/, '')}</Text>
-              </Pulse>
-              <Text style={[styles.muted, { marginTop: 6 }]}>{busy.step}</Text>
+              <LogoLoader label={busy.symbol.replace(/\.(NS|BO)$/, '')} sub={busy.step} />
               <Pressable onPress={() => { reqId.current++; setBusy(null); }} style={[styles.chip, { marginTop: 16 }]}><Text style={{ color: C.text }}>Cancel</Text></Pressable>
             </View>
           ) : stock ? (
@@ -209,7 +206,7 @@ function Main() {
           ) : (
             <>
               {err && <Pressable onPress={() => setErr(null)} style={{ backgroundColor: C.errBg, padding: 10, marginHorizontal: 12, borderRadius: 10, marginTop: 6 }}><Text style={{ color: C.errText, fontSize: 12 }}>{err}  ✕</Text></Pressable>}
-              <Screen k={`${tab}:${page || ''}`} from={page ? 'right' : 'up'}>
+              <Screen k={`${tab}:${page || ''}`} from={page ? 'right' : tab === 'home' ? 'home' : 'up'}>
                 {tab === 'home' && <HomeScreen />}
                 {tab === 'setups' && <SetupsScreen />}
                 {tab === 'search' && <SearchScreen />}
@@ -232,14 +229,14 @@ function Main() {
 function BottomBar({ tab, onTab }) {
   const ins = useSafeAreaInsets();
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: C.bar, borderTopWidth: 1, borderColor: C.grid, paddingBottom: Math.max(ins.bottom, 6), paddingTop: 6 }}>
+    <View style={{ flexDirection: 'row', backgroundColor: C.bar, borderWidth: 1, borderColor: C.grid, borderRadius: 26, marginHorizontal: 12, marginBottom: Math.max(ins.bottom, 10), marginTop: 4, paddingVertical: 8,
+      elevation: 12, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 6 } }}>
       {NAV.map(([k, label, icon]) => {
         const on = tab === k;
         return (
           <Pressable key={k} onPress={() => onTab(k)} style={{ flex: 1, alignItems: 'center', gap: 2 }}>
-            <TabPop on={on}><Icon name={icon} color={on ? C.blue : C.muted} size={22} /></TabPop>
-            <Text style={{ color: on ? C.blue : C.muted, fontSize: 10.5, fontWeight: on ? '800' : '500' }}>{label}</Text>
-            <View style={{ height: 3, width: on ? 18 : 0, borderRadius: 2, backgroundColor: C.blue, marginTop: 1 }} />
+            <TabPop on={on}><View style={{ paddingHorizontal: 16, paddingVertical: 5, borderRadius: 16, backgroundColor: on ? C.blue + '26' : 'transparent' }}><Icon name={icon} color={on ? C.blue : C.muted} size={22} /></View></TabPop>
+            <Text style={{ color: on ? C.text : C.muted, fontSize: 10.5, fontWeight: on ? '800' : '500' }}>{label}</Text>
           </Pressable>
         );
       })}
@@ -253,9 +250,12 @@ function MenuDrawer({ open, onClose, onPick }) {
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
       <Screen k={String(open)} from="left">
       <View style={{ flex: 1, flexDirection: 'row' }}>
-        <View style={{ width: '78%', backgroundColor: C.bar, paddingTop: ins.top + 12, paddingHorizontal: 16, borderRightWidth: 1, borderColor: C.grid }}>
-          <Text style={{ color: C.text, fontSize: 20, fontWeight: '800' }}>Stock Analyser India</Text>
-          <Text style={[styles.small, { marginBottom: 14 }]}>v4 · NSE official data · not investment advice</Text>
+        <View style={{ width: '80%', backgroundColor: C.bar, paddingTop: ins.top + 16, paddingHorizontal: 18, borderTopRightRadius: 28, borderBottomRightRadius: 28, borderRightWidth: 1, borderColor: C.grid }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 }}>
+            <Logo size={44} />
+            <View><Text style={{ color: C.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.5 }}>{APP_NAME}</Text>
+            <Text style={styles.small}>{APP_TAGLINE} · not investment advice</Text></View>
+          </View>
           <ScrollView>
             {MENU.map(([k, label, icon, sub]) => (
               <Pressable key={k} onPress={() => onPick(k)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderColor: C.grid }}>

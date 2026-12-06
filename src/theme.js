@@ -1,16 +1,16 @@
-// Colour palettes. Soft, low-glare colours that are easy on the eyes. Every screen reads colours from C,
+// Colour palettes (2026 look): deep ink background, soft indigo accent, mint for gains, coral for losses. Low-glare colours that are easy on the eyes. Every screen reads colours from C,
 // so the whole app's look lives here. Switching theme saves the choice and restarts the app (index.js
 // applies the saved theme before any screen loads).
 export const PALETTES = {
   dark: {
-    bg: '#111a1f', card: '#18242b', card2: '#1f2e36', grid: '#2a3a42', text: '#e2ebe8', muted: '#8ea3a3',
-    green: '#5fbf8f', red: '#e07a7a', blue: '#5b9fc2', amber: '#dcb06a', purple: '#a596d4',
-    bar: '#141f25', errBg: '#3a2526', errText: '#f0b4b4', okBg: '#1f3b2e', onAccent: '#ffffff', badgeText: '#111a1f',
+    bg: '#0b0f17', card: '#141a26', card2: '#1c2433', grid: '#252e3f', text: '#eef2f7', muted: '#8b95a7',
+    green: '#34d399', red: '#f87171', blue: '#7c8cff', amber: '#fbbf24', purple: '#c084fc',
+    bar: '#161d2b', errBg: '#3a1f24', errText: '#fca5a5', okBg: '#123528', onAccent: '#ffffff', badgeText: '#0b0f17',
   },
   light: {
-    bg: '#f2f5f3', card: '#ffffff', card2: '#e8eeeb', grid: '#d5dfdb', text: '#1f2d2b', muted: '#5c6f6c',
-    green: '#2f8f62', red: '#c25459', blue: '#3a7ea1', amber: '#a87828', purple: '#7a68b5',
-    bar: '#ffffff', errBg: '#f8e1e1', errText: '#9b3237', okBg: '#d9efe3', onAccent: '#ffffff', badgeText: '#ffffff',
+    bg: '#f4f6fb', card: '#ffffff', card2: '#eef1f7', grid: '#e2e7f0', text: '#0f172a', muted: '#64748b',
+    green: '#0f9f6e', red: '#dc4a4a', blue: '#5b5bd6', amber: '#b7791f', purple: '#9b51e0',
+    bar: '#ffffff', errBg: '#fde8e8', errText: '#9b2c2c', okBg: '#dcf5ea', onAccent: '#ffffff', badgeText: '#ffffff',
   },
 };
 export const THEME_KEY = 'theme';

@@ -1,5 +1,12 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '4.6.0': [
+    'Meet Arth: the app has a new name, a new logo and a fully refreshed 2026 look.',
+    'New colours: deep ink background, soft indigo highlights, mint for gains and coral for losses. Light mode got the same refresh.',
+    'Rounder cards, bigger headings and prices, pill-shaped buttons, and a floating bottom bar.',
+    'New loading animation: the Arth logo with a spinning glow ring while a stock is analysed. A new opening splash too.',
+    'Going back to Home now has its own smooth zoom-in animation.',
+  ],
   '4.5.2': [
     'Stock pages: the intraday chart now uses real-time 5-minute candles from Upstox (Yahoo as backup).',
     'New listings under 15 days now get a simple plan: buy above yesterday\'s high only while the stock holds above its listing-day open, with a stop under yesterday\'s low. It is not backtested, so use small size.',

@@ -53,7 +53,7 @@ export function MoreScreen({ page, setPage }) {
           </Pressable>
         ))}
         <ThemeSwitch />
-        <Text style={[styles.small, { marginTop: 16 }]}>Stock Analyser India v4.1 · Rules-based technical setups for education and research. Not investment advice or a SEBI-registered recommendation.</Text>
+        <Text style={[styles.small, { marginTop: 16 }]}>Arth (formerly Stock Analyser India) · Rules-based technical setups for education and research. Not investment advice or a SEBI-registered recommendation.</Text>
       </ScrollView>
     </View>
   );

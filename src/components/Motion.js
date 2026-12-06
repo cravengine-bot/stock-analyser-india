@@ -2,14 +2,19 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, Pressable, Text, View } from 'react-native';
 import { C } from '../theme';
+import { APP_NAME, APP_TAGLINE, Logo } from './Logo';
 
 /** Screen transition: fades in and slides from the given side whenever `k` changes */
 export function Screen({ k, from = 'up', children, style }) {
   const v = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     v.setValue(0);
-    Animated.timing(v, { toValue: 1, duration: from === 'right' ? 260 : 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    Animated.timing(v, { toValue: 1, duration: from === 'home' ? 360 : from === 'right' ? 280 : 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [k]);
+  if (from === 'home') {
+    const st = [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [-40, 0] }) }, { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }];
+    return <Animated.View style={[{ flex: 1, opacity: v, transform: st }, style]}>{children}</Animated.View>;
+  }
   const tr = from === 'right' ? { translateX: v.interpolate({ inputRange: [0, 1], outputRange: [60, 0] }) }
     : from === 'left' ? { translateX: v.interpolate({ inputRange: [0, 1], outputRange: [-60, 0] }) }
       : { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) };
@@ -58,21 +63,27 @@ export function TabPop({ on, children }) {
   return <Animated.View style={{ alignItems: 'center', transform: [{ scale: s.interpolate({ inputRange: [0, 1], outputRange: [1, 1.15] }) }, { translateY: s.interpolate({ inputRange: [0, 1], outputRange: [0, -2] }) }] }}>{children}</Animated.View>;
 }
 
-/** Opening splash: the app name gently grows and fades in, with a soft line sweeping underneath */
+/** Opening splash: the logo springs in, the name and tagline rise up, and a light bar sweeps underneath */
 export function Splash() {
-  const v = useRef(new Animated.Value(0)).current, line = useRef(new Animated.Value(0)).current;
+  const pop = useRef(new Animated.Value(0)).current, rise = useRef(new Animated.Value(0)).current, line = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.timing(v, { toValue: 1, duration: 600, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-    Animated.loop(Animated.timing(line, { toValue: 1, duration: 1100, easing: Easing.inOut(Easing.quad), useNativeDriver: true })).start();
+    Animated.sequence([
+      Animated.spring(pop, { toValue: 1, speed: 9, bounciness: 12, useNativeDriver: true }),
+      Animated.timing(rise, { toValue: 1, duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+    ]).start();
+    Animated.loop(Animated.timing(line, { toValue: 1, duration: 1000, easing: Easing.inOut(Easing.quad), useNativeDriver: true })).start();
   }, []);
   return (
     <View style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
-      <Animated.View style={{ alignItems: 'center', opacity: v, transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }}>
-        <Text style={{ fontSize: 40 }}>📈</Text>
-        <Text style={{ color: C.text, fontSize: 22, fontWeight: '800', marginTop: 8 }}>Stock Analyser India</Text>
-        <Text style={{ color: C.muted, fontSize: 12, marginTop: 4 }}>Getting today's market ready…</Text>
-        <View style={{ width: 140, height: 3, borderRadius: 2, backgroundColor: C.card2, marginTop: 16, overflow: 'hidden' }}>
-          <Animated.View style={{ width: 50, height: 3, borderRadius: 2, backgroundColor: C.blue, transform: [{ translateX: line.interpolate({ inputRange: [0, 1], outputRange: [-50, 140] }) }] }} />
+      <Animated.View style={{ position: 'absolute', width: 260, height: 260, borderRadius: 130, backgroundColor: C.blue, opacity: pop.interpolate({ inputRange: [0, 1], outputRange: [0, 0.08] }), transform: [{ scale: pop }] }} />
+      <Animated.View style={{ opacity: pop, transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }, { rotate: pop.interpolate({ inputRange: [0, 1], outputRange: ['-20deg', '0deg'] }) }] }}>
+        <Logo size={88} />
+      </Animated.View>
+      <Animated.View style={{ alignItems: 'center', opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }}>
+        <Text style={{ color: C.text, fontSize: 34, fontWeight: '800', marginTop: 18, letterSpacing: -1 }}>{APP_NAME}</Text>
+        <Text style={{ color: C.muted, fontSize: 13, marginTop: 2, letterSpacing: 0.4 }}>{APP_TAGLINE}</Text>
+        <View style={{ width: 120, height: 3, borderRadius: 2, backgroundColor: C.card2, marginTop: 22, overflow: 'hidden' }}>
+          <Animated.View style={{ width: 44, height: 3, borderRadius: 2, backgroundColor: C.green, transform: [{ translateX: line.interpolate({ inputRange: [0, 1], outputRange: [-44, 120] }) }] }} />
         </View>
       </Animated.View>
     </View>
@@ -134,7 +145,7 @@ export function ReloadButton({ onPress }) {
   const rot = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   return (
     <Pressable onPress={go} hitSlop={10} accessibilityLabel="Reload"
-      style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' }}>
+      style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: C.card, borderWidth: 1, borderColor: C.grid, alignItems: 'center', justifyContent: 'center' }}>
       {state === 'done'
         ? <Animated.Text style={{ color: C.green, fontSize: 17, fontWeight: '800', transform: [{ scale: pop }] }}>✓</Animated.Text>
         : <Animated.Text style={{ color: state === 'busy' ? C.blue : C.text, fontSize: 19, fontWeight: '700', transform: [{ rotate: rot }] }}>↻</Animated.Text>}
