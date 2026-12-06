@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Share, Keyboard, Animated, Easing, LayoutAnimation, Linking, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Share, Keyboard, Animated, Easing, Linking, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { marketStatus } from '../engine/holidays';
 import { fetchQuote } from '../engine/quotes';
 import { Appear, PressScale, PricePulse } from '../components/Motion';
@@ -161,9 +161,17 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
   const price = q?.price ?? A.price, chg = q ? (q.price / A.prevClose - 1) * 100 : A.changePct;
   const watched = ctx.isWatched?.(A.symbol);
   // The price card shrinks to a slim bar once you scroll down, so the price stays in view
-  const [compact, setCompact] = useState(false);
-  const onScroll = (e) => { const c = e.nativeEvent.contentOffset.y > 70; if (c !== compact) { LayoutAnimation.configureNext(LayoutAnimation.create(200, 'easeInEaseOut', 'opacity')); setCompact(c); } };
-  useEffect(() => { setCompact(false); }, [tab]);
+  // ...gradually, following the scroll position (no snapping): the card's height, the big card's fade-out and the
+  // slim bar's fade-in are all tied to how far you've scrolled
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const [fullH, setFullH] = useState(0);
+  const SLIM = 50, travel = Math.max(1, fullH - SLIM);
+  const onScroll = Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: false });
+  const headH = scrollY.interpolate({ inputRange: [0, travel], outputRange: [fullH || 1, SLIM], extrapolate: 'clamp' });
+  const bigOp = scrollY.interpolate({ inputRange: [0, travel * 0.6], outputRange: [1, 0], extrapolate: 'clamp' });
+  const bigShift = scrollY.interpolate({ inputRange: [0, travel], outputRange: [0, -14], extrapolate: 'clamp' });
+  const slimOp = scrollY.interpolate({ inputRange: [travel * 0.55, travel], outputRange: [0, 1], extrapolate: 'clamp' });
+  useEffect(() => { scrollY.setValue(0); }, [tab]);
   const tabs = TABS.filter((t) => !(A.commodity && (t === 'Global' || t === 'Fundamentals')));
   // Swipe left/right on the content to move between sections; the chip row scrolls to keep the current one in view
   const tabRef = useRef(null), chipX = useRef({});
@@ -209,16 +217,18 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
   }, [tab]);
   return (
     <View style={{ flex: 1 }}>
-      {compact ? (
-        <Hero tone={chg >= 0 ? 'up' : 'down'} style={{ marginHorizontal: 16, marginTop: 2, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 18 }}>
+      <Animated.View style={[{ marginHorizontal: 16, marginTop: 2 }, fullH ? { height: headH, overflow: 'hidden' } : null]}>
+      <Animated.View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: slimOp }}>
+        <Hero tone={chg >= 0 ? 'up' : 'down'} style={{ height: SLIM, paddingVertical: 0, paddingHorizontal: 14, borderRadius: 18, justifyContent: 'center' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Text style={{ color: C.text, fontWeight: '800', fontSize: 15, flex: 1 }} numberOfLines={1}>{A.symbol.replace(/\.(NS|BO)$/, '')}</Text>
             <PricePulse value={price}><Text style={{ color: C.text, fontWeight: '800', fontSize: 18 }}>{inr(price)}</Text></PricePulse>
             <Text style={{ color: tone(chg), fontWeight: '800' }}>{chg >= 0 ? '▲' : '▼'} {signed(chg)}</Text>
           </View>
         </Hero>
-      ) : (
-      <Hero tone={chg >= 0 ? 'up' : 'down'} style={{ marginHorizontal: 16, marginTop: 2 }}>
+      </Animated.View>
+      <Animated.View onLayout={(e) => { if (!fullH) setFullH(e.nativeEvent.layout.height); }} style={{ opacity: bigOp, transform: [{ translateY: bigShift }] }}>
+      <Hero tone={chg >= 0 ? 'up' : 'down'}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Text style={[styles.name, { flex: 1 }]} numberOfLines={1}>{A.name}</Text>
           {ctx.onToggleWatch && <Pressable hitSlop={8} onPress={() => { Haptic.success(); ctx.onToggleWatch(A); }}><Icon name="star" color={watched ? C.amber : C.muted} size={22} /></Pressable>}
@@ -237,7 +247,8 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
           {ctx.onPaper && <PressScale onPress={() => ctx.onPaper(A, price)} style={{ backgroundColor: C.blue, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 }}><Text style={{ color: '#fff', fontWeight: '800', fontSize: 13 }}>Paper trade</Text></PressScale>}
         </View>
       </Hero>
-      )}
+      </Animated.View>
+      </Animated.View>
       <ScrollView ref={tabRef} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, marginTop: 12, marginBottom: 6 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
         {tabs.map((t) => (
           <Pressable key={t} onLayout={(e) => { chipX.current[t] = e.nativeEvent.layout.x; }} onPress={() => setTab(t)} style={[styles.tab, tab === t && styles.tabOn]}>
@@ -250,7 +261,7 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
       </View>
       <View style={{ flex: 1, overflow: 'hidden' }} {...swipe.panHandlers}>
       <Animated.View style={{ flex: 1, transform: [{ translateX: slide }], opacity: slide.interpolate({ inputRange: [-width, 0, width], outputRange: [0.4, 1, 0.4], extrapolate: 'clamp' }) }}>
-      <ScrollView key={tab} scrollEnabled={!lockY} onScroll={onScroll} scrollEventThrottle={32} contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 40 }}>
+      <ScrollView key={tab} scrollEnabled={!lockY} onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 40 }}>
         <View>
         {tab === 'Overview' && <Overview A={A} W={W} morning={ctx.morning} />}
         {tab === 'Levels' && <LevelsTab R={R} A={A} W={W} morning={ctx.morning} />}
