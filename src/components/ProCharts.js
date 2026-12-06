@@ -198,7 +198,7 @@ export function IntradayChart({ bars: rawBars, vwap: rawVwap, levels: rawLevels 
   );
 }
 
-const PALETTE = ['#e5e7eb', C.blue, C.amber, C.purple, '#14b8a6', '#f472b6'];
+const PALETTE = [C.text, C.blue, C.amber, C.purple, '#14b8a6', '#f472b6'];
 
 /** Several % series on one chart (normalised performance) */
 export function MultiLineChart({ series, width, height = 200 }) {

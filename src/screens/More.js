@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Linking, Pressable, RefreshControl, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { LineChart } from '../components/Charts';
 import { checkAlerts } from '../alerts';
 import { checkForAppUpdate, updatesInfo, useApkUpdate } from '../updates';
@@ -7,11 +7,13 @@ import { JS_VERSION } from '../version';
 import { TopBar, useApp } from '../appctx';
 import { Icon } from '../components/Icons';
 import { fetchDaily, googleNews } from '../engine/data';
+import { nseFiiDiiCash, nseOpenIpos } from '../engine/nse';
 import { marketStatus, NSE_HOLIDAYS, SPECIAL_SESSIONS } from '../engine/holidays';
 import { fetchQuotes } from '../engine/quotes';
 import { setUpstoxTokenCache, testUpstoxToken, upstoxOptionChain, UPSTOX_TOKEN_KEY } from '../engine/upstox';
 import { charges, freshAccount, PAPER_START, useStored } from '../store';
-import { C, dayName, fmt, inr, signed, tone } from '../theme';
+import { C, dayName, fmt, inr, signed, tone, THEME_KEY } from '../theme';
+import * as Updates from 'expo-updates';
 import { NewListings, TrackCard } from './Setups';
 import { Badge, Card, Row, showScoreGuide, styles } from './Stock';
 
@@ -50,8 +52,32 @@ export function MoreScreen({ page, setPage }) {
             <Text style={{ color: C.muted }}>›</Text>
           </Pressable>
         ))}
+        <ThemeSwitch />
         <Text style={[styles.small, { marginTop: 16 }]}>Stock Analyser India v4.1 · Rules-based technical setups for education and research. Not investment advice or a SEBI-registered recommendation.</Text>
       </ScrollView>
+    </View>
+  );
+}
+
+/** Dark / light look. Saving restarts the app so every screen picks up the new colours. */
+function ThemeSwitch() {
+  const [, save] = useStored(THEME_KEY, 'dark');
+  const pick = async (m) => {
+    if (m === C.mode) return;
+    await save(m);
+    Updates.reloadAsync().catch(() => Alert.alert('Theme saved', 'Close and reopen the app to see the new look.'));
+  };
+  return (
+    <View style={[styles.pick, { flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
+      <Text style={{ fontSize: 18 }}>{C.mode === 'dark' ? '🌙' : '☀️'}</Text>
+      <View style={{ flex: 1 }}><Text style={{ color: C.text, fontWeight: '700' }}>Appearance</Text><Text style={styles.small}>Soft dark or soft light colours</Text></View>
+      <View style={{ flexDirection: 'row', backgroundColor: C.card2, borderRadius: 10, padding: 3 }}>
+        {[['dark', 'Dark'], ['light', 'Light']].map(([k, l]) => (
+          <Pressable key={k} onPress={() => pick(k)} style={{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: 8, backgroundColor: C.mode === k ? C.blue : 'transparent' }}>
+            <Text style={{ color: C.mode === k ? C.onAccent : C.muted, fontWeight: '700', fontSize: 12 }}>{l}</Text>
+          </Pressable>
+        ))}
+      </View>
     </View>
   );
 }
@@ -150,8 +176,8 @@ function PaperPage({ onBack }) {
   const reset = () => Alert.alert('Reset paper account?', 'All positions and history are cleared and cash goes back to ₹10,00,000.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Reset', style: 'destructive', onPress: () => saveAcct(freshAccount()) }]);
   return (
     <View style={{ flex: 1 }}>
-      <TopBar title="Paper trading" onBack={onBack} right={<Pressable onPress={reset}><Text style={{ color: C.muted, fontSize: 12 }}>Reset</Text></Pressable>} />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 30 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={refresh} tintColor={C.text} />}>
+      <TopBar title="Paper trading" onBack={onBack} onReload={refresh} right={<Pressable onPress={reset}><Text style={{ color: C.muted, fontSize: 12 }}>Reset</Text></Pressable>} />
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 30 }}>
         <Card>
           <Text style={styles.small}>Account value</Text>
           <Text style={[styles.price, { fontSize: 26 }]}>{inr(equity, 0)}</Text>
@@ -268,11 +294,29 @@ function IpoPage({ onBack }) {
       .then(([a, b]) => { const seen = new Set(); setNews([...a, ...b].filter((x) => (seen.has(x.title) ? false : seen.add(x.title))).sort((x, y) => (y.time || 0) - (x.time || 0)).slice(0, 15)); })
       .catch(() => setNews([]));
   }, []);
+  const [ipos, setIpos] = useState(null);
+  useEffect(() => { nseOpenIpos().then(setIpos).catch(() => setIpos([])); }, []);
   const D = feed.D, listings = feed.M?.listings || [];
   return (
     <View style={{ flex: 1 }}>
       <TopBar title="IPOs & new listings" onBack={onBack} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 30 }}>
+        {ipos?.length > 0 && (
+          <>
+            <Text style={styles.h2}>Open for subscription now (NSE)</Text>
+            {ipos.map((x) => (
+              <View key={x.sym + x.series} style={styles.pick}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Text style={{ color: C.text, fontWeight: '800', flex: 1 }} numberOfLines={1}>{x.name || x.sym}</Text>
+                  <Badge text={x.series === 'SME' ? 'SME' : 'Mainboard'} color={x.series === 'SME' ? C.amber : '#60a5fa'} />
+                </View>
+                <Text style={styles.small}>Price band {x.band || '—'}{x.lot ? ` · lot ${x.lot} shares` : ''}</Text>
+                <Text style={styles.small}>Open {x.start || '—'} → closes {x.end || '—'}</Text>
+                {x.subscribed != null && x.subscribed !== '' && <Text style={{ color: +x.subscribed >= 1 ? C.green : C.amber, fontSize: 12, fontWeight: '700' }}>Subscribed {x.subscribed}×</Text>}
+              </View>
+            ))}
+          </>
+        )}
         <Text style={styles.h2}>Recently listed — with analysis</Text>
         {D ? <NewListings D={D} run={run} /> : <Text style={styles.muted}>Loading…</Text>}
         {listings.length > 0 && (
@@ -283,7 +327,7 @@ function IpoPage({ onBack }) {
           </Card>
         )}
         <Text style={styles.h2}>Open & upcoming IPOs (news)</Text>
-        <Text style={styles.small}>There is no free official feed of open IPOs, so these are the latest news headlines. Always check the issue details on NSE/BSE or your broker before applying.</Text>
+        <Text style={styles.small}>Latest IPO news headlines. Always check the issue details on NSE/BSE or your broker before applying.</Text>
         {news === null && <Text style={styles.muted}>Loading headlines…</Text>}
         {(news || []).map((a, i) => (
           <Pressable key={i} onPress={() => a.link && Linking.openURL(a.link)} style={styles.news}>
@@ -318,6 +362,7 @@ function FoPage({ onBack }) {
             {P.reading && <Text style={[styles.small, { marginTop: 4 }]}>{P.reading}. FII index-futures positioning is a widely watched gauge of foreign money's short-term view.</Text>}
           </Card>
         )}
+        <FiiDiiCash />
         <LiveChain name="NIFTY" ukey="NSE_INDEX|Nifty 50" expiry="current_week" />
         <LiveChain name="BANKNIFTY" ukey="NSE_INDEX|Nifty Bank" expiry="current_month" />
         {['NIFTY', 'BANKNIFTY', 'FINNIFTY'].filter(idx).map((k) => (
@@ -337,6 +382,22 @@ function FoPage({ onBack }) {
         <Text style={styles.small}>Source: NSE's official end-of-day F&O bhavcopy and participant-wise open interest files. Updated once a day with the morning scan. Live chains above come from Upstox.</Text>
       </ScrollView>
     </View>
+  );
+}
+
+// FII/DII cash-market flows (NSE publishes them after the close)
+function FiiDiiCash() {
+  const [d, setD] = useState(null), [err, setErr] = useState(null);
+  useEffect(() => { nseFiiDiiCash().then(setD).catch((e) => setErr(e.message)); }, []);
+  if (err) return null; // NSE sometimes blocks the request; the card simply stays hidden
+  return (
+    <Card title={`FII/DII cash market${d ? ` · ${d.date}` : ''}`}>
+      {!d && <Text style={styles.muted}>Loading from NSE…</Text>}
+      {d && [['Foreign institutions (FII)', d.fii], ['Domestic institutions (DII)', d.dii]].map(([k, v]) => (
+        <Row key={k} k={k} v={`${v.net > 0 ? 'Bought' : 'Sold'} ₹${fmt(Math.abs(v.net), 0)} cr net`} color={tone(v.net)} />
+      ))}
+      {d && <Text style={[styles.small, { marginTop: 4 }]}>Net buying minus selling in the cash market (₹ crore). FII bought ₹{fmt(d.fii.buy, 0)} cr and sold ₹{fmt(d.fii.sell, 0)} cr; DII bought ₹{fmt(d.dii.buy, 0)} cr and sold ₹{fmt(d.dii.sell, 0)} cr.</Text>}
+    </Card>
   );
 }
 
@@ -415,7 +476,7 @@ function TrackPage({ onBack }) {
 }
 
 // Day-by-day pass/fail of the morning picks, last 30 days (computed in the morning scan, same on every phone).
-const VERDICT = { pass: ['Passed', C.green], fail: ['Failed', C.red], 'no trade': ['No trade', C.muted], pending: ['Pending', C.amber] };
+const verdictOf = (v) => ({ pass: ['Passed', C.green], fail: ['Failed', C.red], 'no trade': ['No trade', C.muted], pending: ['Pending', C.amber] }[v] || ['Pending', C.amber]);
 function TrackDays({ days }) {
   const [open, setOpen] = useState(null);
   if (!days) return <Card title="Daily results (last 30 days)" style={{ marginTop: 14 }}><Text style={styles.muted}>Daily results appear after the next morning scan.</Text></Card>;
@@ -440,7 +501,7 @@ function TrackDays({ days }) {
             <View key={label} style={{ marginTop: 4 }}>
               <Text style={styles.small}>{label}</Text>
               {list.map((p, i) => {
-                const [vt, vc] = VERDICT[p.verdict] || VERDICT.pending;
+                const [vt, vc] = verdictOf(p.verdict);
                 return (
                   <View key={p.sym + i} style={{ marginTop: 4, paddingLeft: 8, borderLeftWidth: 2, borderLeftColor: vc }}>
                     <Text style={{ color: C.text, fontSize: 12 }}>{p.sym} {p.side === 'SELL' ? 'sell' : 'buy'} · <Text style={{ color: vc }}>{vt}</Text></Text>

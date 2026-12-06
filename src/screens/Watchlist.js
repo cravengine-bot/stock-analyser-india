@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, PanResponder, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Alert, Animated, PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
 import { TopBar, useApp } from '../appctx';
 import { marketStatus } from '../engine/holidays';
 import { fetchQuotes } from '../engine/quotes';
 import { useStored } from '../store';
 import { C, fmt, inr, signed, tone } from '../theme';
 import { Badge, Card, LiveLabel, styles } from './Stock';
+import { Appear, PressScale, PricePulse } from '../components/Motion';
 
 export function WatchlistScreen() {
   const { watch, saveWatch, run, openMenu, openPage, feed } = useApp();
@@ -40,8 +41,8 @@ export function WatchlistScreen() {
   const active = (alerts || []).filter((a) => !a.triggered);
   return (
     <View style={{ flex: 1 }}>
-      <TopBar title="Watchlist" onMenu={openMenu} sub={`${watch.length} stocks · ${active.length} active alerts`} />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 30 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.text} />}>
+      <TopBar title="Watchlist" onMenu={openMenu} sub={`${watch.length} stocks · ${active.length} active alerts`} onReload={async () => { await Promise.all([load(), feed.reload(false)]); }} />
+      <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 30 }}>
         <LiveLabel st={st} at={at} />
         {!watch.length && (
           <Card style={{ marginTop: 10 }}>
@@ -56,11 +57,11 @@ export function WatchlistScreen() {
             ))}
           </View>
         )}
-        {sorted.map((w) => {
+        {sorted.map((w, i) => {
           const q = Q[w.symbol];
           return (
-            <SwipeRow key={w.symbol} onDelete={() => removeNow(w)}>
-            <Pressable onPress={() => run(w.symbol)} onLongPress={() => remove(w)} style={[styles.pick, { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 0 }]}>
+            <Appear key={w.symbol} index={i}><SwipeRow onDelete={() => removeNow(w)}>
+            <PressScale scaleTo={0.98} onPress={() => run(w.symbol)} onLongPress={() => remove(w)} style={[styles.pick, { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 0 }]}>
               <View style={{ flex: 1 }}>
                 <Text style={{ color: C.text, fontWeight: '800' }}>{w.symbol.replace(/\.(NS|BO)$/, '')}</Text>
                 <Text style={styles.small} numberOfLines={1}>{w.name}</Text>
@@ -71,12 +72,12 @@ export function WatchlistScreen() {
                 </View>
               </View>
               <View style={{ alignItems: 'flex-end' }}>
-                <Text style={{ color: C.text, fontWeight: '700' }}>{q ? inr(q.price) : '…'}</Text>
+                <PricePulse value={q?.price}><Text style={{ color: C.text, fontWeight: '700' }}>{q ? inr(q.price) : '…'}</Text></PricePulse>
                 {q?.changePct != null && <Text style={{ color: tone(q.changePct), fontSize: 12, fontWeight: '700' }}>{signed(q.changePct)}</Text>}
                 {q && Number.isFinite(q.high) && Number.isFinite(q.low) && <Text style={styles.small}>L {fmt(q.low)} · H {fmt(q.high)}</Text>}
               </View>
-            </Pressable>
-            </SwipeRow>
+            </PressScale>
+            </SwipeRow></Appear>
           );
         })}
         {watch.length > 0 && <Text style={[styles.small, { marginTop: 8 }]}>Swipe a stock left (or long-press it) to remove it. Prices refresh every minute while the market is open (NSE official quotes, 1–3 min delay).</Text>}

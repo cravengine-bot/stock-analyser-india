@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { TopBar, useApp } from '../appctx';
 import { C, dayName, fmt, inr, signed } from '../theme';
 import { scanLine } from './Home';
+import { Shimmer } from '../components/Motion';
 import { Badge, Card, LiveLabel, PickCard, QualityTag, Row, showScoreGuide, sideColor, styles } from './Stock';
 
 const SEG = [['intraday', 'Intraday'], ['swing', 'Swing'], ['new', 'New listings']];
@@ -36,9 +37,9 @@ export function SetupsScreen() {
           ))}
         </ScrollView>
       )}
-      <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 8, paddingBottom: 30 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => reload(true)} tintColor={C.text} />}>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 8, paddingBottom: 30 }}>
         <LiveLabel st={st} at={updated} />
-        {!D && <Text style={[styles.muted, { marginTop: 10 }]}>{loading ? 'Loading…' : 'Setups unavailable right now.'}</Text>}
+        {!D && (loading ? <Shimmer rows={5} height={88} /> : <Text style={[styles.muted, { marginTop: 10 }]}>Setups unavailable right now.</Text>)}
         {D && seg === 'intraday' && (
           <>
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>

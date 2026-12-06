@@ -36,7 +36,7 @@ class ErrorBoundary extends React.Component {
     return (
       <SafeAreaView style={[styles.root, { padding: 20 }]}>
         <Text style={{ color: C.text, fontSize: 18, fontWeight: '800' }}>Something went wrong</Text>
-        <Text selectable style={{ color: '#fca5a5', marginTop: 10, fontSize: 12 }}>{String(this.state.err?.stack || this.state.err).slice(0, 1500)}</Text>
+        <Text selectable style={{ color: C.errText, marginTop: 10, fontSize: 12 }}>{String(this.state.err?.stack || this.state.err).slice(0, 1500)}</Text>
         <Pressable onPress={() => this.setState({ err: null })} style={[styles.chip, { marginTop: 16, alignSelf: 'flex-start' }]}><Text style={{ color: C.text }}>Try again</Text></Pressable>
         <Text style={[styles.small, { marginTop: 12 }]}>Please send a screenshot of this screen so it can be fixed.</Text>
       </SafeAreaView>
@@ -47,7 +47,7 @@ class ErrorBoundary extends React.Component {
 export default function App() {
   return (
     <SafeAreaProvider>
-      <StatusBar style="light" />
+      <StatusBar style={C.mode === 'dark' ? 'light' : 'dark'} />
       <ErrorBoundary><Main /></ErrorBoundary>
     </SafeAreaProvider>
   );
@@ -153,7 +153,7 @@ function Main() {
 
   const isWatched = (sym) => (watch || []).some((x) => x.symbol === sym);
   const ctx = {
-    run, feed, watch: watch || [], saveWatch, recent: recent || [], isWatched,
+    run, feed, watch: watch || [], saveWatch, recent: recent || [], clearRecent: () => saveRecent([]), isWatched,
     toggleWatch: (item) => toggleWatch(saveWatch, item),
     openAlert: (a) => setAlertFor(a), openPaper: (p) => setPaperFor(p),
     openPage: (p) => { setStock(null); setPage(p); setTab('more'); setMenu(false); },
@@ -203,12 +203,12 @@ function Main() {
             </View>
           ) : stock ? (
             <Screen k={stock.A.symbol + stock.A.asOf} from="right">
-              <TopBar title="" onBack={() => setStock(null)} />
+              <TopBar title="" onBack={() => setStock(null)} onReload={() => run(stock.A.symbol, { keepTab: true, morning: stock.morning?.p, kind: stock.morning?.kind })} />
               <Result A={stock.A} tab={stockTab} setTab={setStockTab} onRefresh={() => run(stock.A.symbol, { keepTab: true, morning: stock.morning?.p, kind: stock.morning?.kind })} ctx={stockCtx} />
             </Screen>
           ) : (
             <>
-              {err && <Pressable onPress={() => setErr(null)} style={{ backgroundColor: '#3b1d1d', padding: 10, marginHorizontal: 12, borderRadius: 10, marginTop: 6 }}><Text style={{ color: '#fca5a5', fontSize: 12 }}>{err}  ✕</Text></Pressable>}
+              {err && <Pressable onPress={() => setErr(null)} style={{ backgroundColor: C.errBg, padding: 10, marginHorizontal: 12, borderRadius: 10, marginTop: 6 }}><Text style={{ color: C.errText, fontSize: 12 }}>{err}  ✕</Text></Pressable>}
               <Screen k={`${tab}:${page || ''}`} from={page ? 'right' : 'up'}>
                 {tab === 'home' && <HomeScreen />}
                 {tab === 'setups' && <SetupsScreen />}
@@ -232,7 +232,7 @@ function Main() {
 function BottomBar({ tab, onTab }) {
   const ins = useSafeAreaInsets();
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: '#0f1729', borderTopWidth: 1, borderColor: C.grid, paddingBottom: Math.max(ins.bottom, 6), paddingTop: 6 }}>
+    <View style={{ flexDirection: 'row', backgroundColor: C.bar, borderTopWidth: 1, borderColor: C.grid, paddingBottom: Math.max(ins.bottom, 6), paddingTop: 6 }}>
       {NAV.map(([k, label, icon]) => {
         const on = tab === k;
         return (
@@ -253,7 +253,7 @@ function MenuDrawer({ open, onClose, onPick }) {
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
       <Screen k={String(open)} from="left">
       <View style={{ flex: 1, flexDirection: 'row' }}>
-        <View style={{ width: '78%', backgroundColor: '#0f1729', paddingTop: ins.top + 12, paddingHorizontal: 16, borderRightWidth: 1, borderColor: C.grid }}>
+        <View style={{ width: '78%', backgroundColor: C.bar, paddingTop: ins.top + 12, paddingHorizontal: 16, borderRightWidth: 1, borderColor: C.grid }}>
           <Text style={{ color: C.text, fontSize: 20, fontWeight: '800' }}>Stock Analyser India</Text>
           <Text style={[styles.small, { marginBottom: 14 }]}>v4 · NSE official data · not investment advice</Text>
           <ScrollView>
