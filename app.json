@@ -2,7 +2,7 @@
   "expo": {
     "name": "Arth",
     "slug": "stock-analyser-india",
-    "version": "4.6.0",
+    "version": "5.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -42,9 +42,15 @@
             "extraProguardRules": "-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keep class androidx.work.** { *; }\n-keep class androidx.room.** { *; }\n-keep class androidx.startup.** { *; }\n-keep class expo.modules.backgroundtask.** { *; }\n-keep class expo.modules.taskManager.** { *; }\n-keep class expo.modules.notifications.** { *; }"
           }
         }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow Arth to use Face ID to unlock the app."
+        }
       ]
     ],
-    "runtimeVersion": "4.3",
+    "runtimeVersion": "5.0",
     "updates": {
       "enabled": true,
       "checkAutomatically": "ON_LOAD",

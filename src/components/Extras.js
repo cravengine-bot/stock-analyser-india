@@ -1,6 +1,6 @@
 // Small UI pieces: sparklines, the long-press action sheet and the first-run welcome screens.
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Modal, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Modal, PanResponder, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Polyline } from './SafeSvg';
 import { fetchDaily } from '../engine/data';
 import { useStored } from '../store';
@@ -108,6 +108,51 @@ export function Welcome() {
           <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{i === SLIDES.length - 1 ? 'Get started' : 'Next'}</Text>
         </PressScale>
       </View>
+    </Modal>
+  );
+}
+
+// ------------------------------------------------------------- pull-up stock card
+/** Card that slides up from the bottom with a stock's price, day range and a month sparkline.
+ *  Drag it up (or tap the button) for the full analysis; drag down or tap outside to close. */
+export function StockPeek({ item, onClose, onOpen }) {
+  const { height, width } = useWindowDimensions();
+  const y = useRef(new Animated.Value(height)).current;
+  const spark = useSparks(item ? [item.symbol] : []);
+  useEffect(() => { if (item) { y.setValue(height); Animated.spring(y, { toValue: 0, speed: 14, bounciness: 4, useNativeDriver: true }).start(); } }, [item]);
+  const pan = React.useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 8 && Math.abs(g.dy) > Math.abs(g.dx),
+    onPanResponderMove: (_, g) => y.setValue(g.dy > 0 ? g.dy : g.dy * 0.5),
+    onPanResponderRelease: (_, g) => {
+      if (g.dy < -70 || g.vy < -0.8) { Animated.timing(y, { toValue: -height * 0.3, duration: 160, useNativeDriver: true }).start(() => onOpen(item)); return; }
+      if (g.dy > 110 || g.vy > 0.8) { Animated.timing(y, { toValue: height, duration: 180, useNativeDriver: true }).start(onClose); return; }
+      Animated.spring(y, { toValue: 0, useNativeDriver: true }).start();
+    },
+  }), [item]);
+  if (!item) return null;
+  const q = item.q || {}, chg = q.changePct, col = chg >= 0 ? C.green : C.red;
+  const sym = item.symbol.replace(/\.(NS|BO)$/, '');
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }} onPress={onClose} />
+      <Animated.View {...pan.panHandlers} style={{ backgroundColor: C.bar, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 20, paddingBottom: 34, borderTopWidth: 1, borderColor: C.grid, transform: [{ translateY: y }] }}>
+        <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: C.grid, marginBottom: 6 }} />
+        <Text style={{ color: C.muted, fontSize: 11, textAlign: 'center', marginBottom: 12 }}>Drag up for full analysis</Text>
+        <Text style={{ color: C.text, fontSize: 22, fontWeight: '800' }}>{sym}</Text>
+        {!!item.name && <Text style={{ color: C.muted, fontSize: 12 }} numberOfLines={1}>{item.name}</Text>}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 }}>
+          <Text style={{ color: C.text, fontSize: 32, fontWeight: '800', letterSpacing: -1 }}>{Number.isFinite(q.price) ? `₹${q.price.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : '…'}</Text>
+          {Number.isFinite(chg) && <View style={{ backgroundColor: col + '26', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}><Text style={{ color: col, fontWeight: '800' }}>{chg >= 0 ? '▲' : '▼'} {chg.toFixed(2)}%</Text></View>}
+        </View>
+        {Number.isFinite(q.low) && Number.isFinite(q.high) && <Text style={{ color: C.muted, fontSize: 12, marginTop: 4 }}>Today's range ₹{q.low.toFixed(2)} – ₹{q.high.toFixed(2)}</Text>}
+        <View style={{ marginTop: 14, backgroundColor: C.card, borderRadius: 18, padding: 12 }}>
+          <Text style={{ color: C.muted, fontSize: 11, marginBottom: 6 }}>Last 1 month</Text>
+          <Sparkline data={spark(item.symbol)} width={Math.min(320, width - 64)} height={70} />
+        </View>
+        <PressScale onPress={() => onOpen(item)} style={{ marginTop: 16, backgroundColor: C.blue, borderRadius: 999, paddingVertical: 14, alignItems: 'center' }}>
+          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 15 }}>Open full analysis</Text>
+        </PressScale>
+      </Animated.View>
     </Modal>
   );
 }

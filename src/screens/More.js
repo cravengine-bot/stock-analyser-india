@@ -16,6 +16,7 @@ import { setUpstoxTokenCache, testUpstoxToken, upstoxOptionChain, UPSTOX_TOKEN_K
 import { charges, freshAccount, PAPER_START, useStored } from '../store';
 import { C, dayName, fmt, inr, signed, tone, THEME_KEY } from '../theme';
 import * as Updates from 'expo-updates';
+import * as LocalAuth from 'expo-local-authentication';
 import { NewListings, TrackCard } from './Setups';
 import { Badge, Card, Row, showScoreGuide, styles } from './Stock';
 
@@ -56,9 +57,33 @@ export function MoreScreen({ page, setPage }) {
           </Pressable>
         ))}
         <ThemeSwitch />
+        <LockSwitch />
         <Text style={[styles.small, { marginTop: 16 }]}>Arth (formerly Stock Analyser India) · Rules-based technical setups for education and research. Not investment advice or a SEBI-registered recommendation.</Text>
       </ScrollView>
     </View>
+  );
+}
+
+/** Fingerprint / face / PIN lock when the app opens (checked in index.js before anything loads) */
+function LockSwitch() {
+  const [on, save] = useStored('appLock', false);
+  const toggle = async () => {
+    if (!on) {
+      const ok = (await LocalAuth.hasHardwareAsync().catch(() => false)) && (await LocalAuth.isEnrolledAsync().catch(() => false));
+      if (!ok) { Alert.alert('No fingerprint set up', 'Add a fingerprint or screen lock in your phone settings first.'); return; }
+      const r = await LocalAuth.authenticateAsync({ promptMessage: 'Confirm to turn on app lock' }).catch(() => ({ success: false }));
+      if (!r.success) return;
+    }
+    await save(!on);
+  };
+  return (
+    <Pressable onPress={toggle} style={[styles.pick, { flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
+      <Text style={{ fontSize: 18 }}>🔒</Text>
+      <View style={{ flex: 1 }}><Text style={{ color: C.text, fontWeight: '700' }}>App lock</Text><Text style={styles.small}>Ask for fingerprint or screen lock when Arth opens</Text></View>
+      <View style={{ width: 46, height: 28, borderRadius: 14, backgroundColor: on ? C.green : C.card2, padding: 3, alignItems: on ? 'flex-end' : 'flex-start' }}>
+        <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff' }} />
+      </View>
+    </Pressable>
   );
 }
 

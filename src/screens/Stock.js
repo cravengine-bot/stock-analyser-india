@@ -6,6 +6,7 @@ import { fetchQuote } from '../engine/quotes';
 import { Appear, PressScale, PricePulse } from '../components/Motion';
 import { Icon } from '../components/Icons';
 import { Hero } from '../components/Logo';
+import * as Haptic from '../haptics';
 import { LineChart, RangeBars, ScoreBar } from '../components/Charts';
 import { HBars, IntradayChart, MultiLineChart, ProCandleChart } from '../components/ProCharts';
 import { analyse } from '../engine/analyse';
@@ -220,7 +221,7 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
       <Hero tone={chg >= 0 ? 'up' : 'down'} style={{ marginHorizontal: 16, marginTop: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Text style={[styles.name, { flex: 1 }]} numberOfLines={1}>{A.name}</Text>
-          {ctx.onToggleWatch && <Pressable hitSlop={8} onPress={() => ctx.onToggleWatch(A)}><Icon name="star" color={watched ? C.amber : C.muted} size={22} /></Pressable>}
+          {ctx.onToggleWatch && <Pressable hitSlop={8} onPress={() => { Haptic.success(); ctx.onToggleWatch(A); }}><Icon name="star" color={watched ? C.amber : C.muted} size={22} /></Pressable>}
           {ctx.onAlert && <Pressable hitSlop={8} onPress={() => ctx.onAlert(A, price)}><Icon name="bell" color={C.muted} size={22} /></Pressable>}
         </View>
         <Text style={styles.muted}>{A.symbol} · {A.exchange}{A.sector ? ` · ${A.sector}` : ''}</Text>
