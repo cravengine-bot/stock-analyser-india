@@ -4,7 +4,7 @@ import * as BackgroundTask from 'expo-background-task';
 import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
-import { fetchQuote } from './engine/quotes';
+import { fetchQuote, fetchQuotes } from './engine/quotes';
 import { marketStatus } from './engine/holidays';
 import { getStored, setStored } from './store';
 
@@ -28,6 +28,7 @@ export async function setupNotifications() {
 
 /** Check every untriggered alert against the latest price; notify and mark the ones that hit */
 export async function checkAlerts({ force = false } = {}) {
+  try { await checkMoves({ force }); } catch {}
   const alerts = await getStored('alerts', []);
   const pending = alerts.filter((a) => !a.triggered);
   if (!pending.length) return [];
@@ -55,6 +56,31 @@ export async function checkAlerts({ force = false } = {}) {
       });
     } catch {}
   }
+  return hits;
+}
+
+/** Watchlist move alerts: notify once a day per stock when it moves more than the chosen % from yesterday's close */
+export async function checkMoves({ force = false } = {}) {
+  const cfg = await getStored('moveAlert', { pct: 0, sent: {} });
+  if (!cfg.pct) return [];
+  if (!force && marketStatus().state !== 'open') return [];
+  const watch = await getStored('watchlist', []);
+  if (!watch.length) return [];
+  const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+  const sent = Object.fromEntries(Object.entries(cfg.sent || {}).filter(([, d]) => d === today));
+  const q = await fetchQuotes(watch.map((w) => w.symbol).filter((s) => !sent[s]));
+  const hits = watch.filter((w) => !sent[w.symbol] && isFinite(q[w.symbol]?.changePct) && Math.abs(q[w.symbol].changePct) >= cfg.pct);
+  for (const w of hits) {
+    const c = q[w.symbol].changePct;
+    sent[w.symbol] = today;
+    try {
+      await Notifications.scheduleNotificationAsync({
+        content: { title: `${w.name || w.symbol.replace(/\.(NS|BO)$/, '')} ${c > 0 ? '▲ up' : '▼ down'} ${Math.abs(c).toFixed(1)}% today`, body: `Now ₹${q[w.symbol].price.toFixed(2)} · watchlist move alert (${cfg.pct}%)`, data: { symbol: w.symbol } },
+        trigger: Platform.OS === 'android' ? { channelId: 'alerts' } : null,
+      });
+    } catch {}
+  }
+  await setStored('moveAlert', { ...cfg, sent });
   return hits;
 }
 

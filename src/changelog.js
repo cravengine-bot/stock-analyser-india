@@ -1,7 +1,12 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
-  '4.5.0': [
+  '4.5.1': [
     'Track record now shows every day of the last 30 days: how many morning picks passed, failed or never triggered, with a plain reason for each pick. Open More → Track record and tap a day.',
+  ],
+  '4.4.2': [
+    'Watchlist move alerts: More → Price alerts → choose 2%, 3% or 5%, and get a notification (once a day per stock) when a watchlist stock moves that much.',
+    'Sector heatmap on Home is now live from Upstox when your token is saved.',
+    'Paper trading report: profit curve, win rate, average win and loss, profit factor, best and worst trade.',
   ],
   '4.4.1': [
     'Live option chain: More → F&O shows Nifty (weekly) and Bank Nifty (monthly) live from Upstox: put/call ratio, max pain, support and resistance strikes, and the strikes around the current price. It refreshes every minute while the market is open.',

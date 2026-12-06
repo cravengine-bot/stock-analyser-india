@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Linking, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Linking, Pressable, RefreshControl, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { LineChart } from '../components/Charts';
 import { checkAlerts } from '../alerts';
 import { checkForAppUpdate, updatesInfo, useApkUpdate } from '../updates';
 import { JS_VERSION } from '../version';
@@ -160,6 +161,7 @@ function PaperPage({ onBack }) {
           <Row k="Realised P&L (after charges)" v={`${signed(realised, 0, '')} ₹`} color={tone(realised)} />
           {A.history.length > 0 && <Row k="Closed trades" v={`${A.history.length} · ${Math.round((100 * wins) / A.history.length)}% winners`} />}
         </Card>
+        {A.history.length >= 2 && <PaperReport history={A.history} />}
         <Text style={styles.h2}>Open positions</Text>
         {!open.length && <Text style={styles.muted}>None. Open a stock and tap “Paper trade”.</Text>}
         {open.map((p) => (
@@ -195,9 +197,34 @@ function PaperPage({ onBack }) {
   );
 }
 
+// Paper trading report: profit curve, win/loss stats, best and worst trades
+function PaperReport({ history }) {
+  const { width } = useWindowDimensions();
+  const H = [...history].reverse(); // oldest first
+  let run = 0;
+  const curve = [0, ...H.map((h) => (run += h.pnl))];
+  const wins = H.filter((h) => h.pnl > 0), losses = H.filter((h) => h.pnl <= 0);
+  const avg = (a) => (a.length ? a.reduce((s, h) => s + h.pnl, 0) / a.length : 0);
+  const best = H.reduce((a, b) => (b.pnl > a.pnl ? b : a)), worst = H.reduce((a, b) => (b.pnl < a.pnl ? b : a));
+  const grossWin = wins.reduce((s, h) => s + h.pnl, 0), grossLoss = -losses.reduce((s, h) => s + h.pnl, 0);
+  const name = (h) => h.symbol.replace(/\.(NS|BO)$/, '');
+  return (
+    <Card title="Report" style={{ marginTop: 14 }}>
+      <Text style={styles.small}>Profit curve (₹, after charges, trade by trade)</Text>
+      <LineChart data={curve} width={width - 56} height={110} color={run >= 0 ? C.green : C.red} />
+      <Row k="Win rate" v={`${Math.round((100 * wins.length) / H.length)}% (${wins.length} won · ${losses.length} lost)`} />
+      <Row k="Average win / loss" v={`${signed(avg(wins), 0, '')} ₹ / ${signed(avg(losses), 0, '')} ₹`} />
+      {grossLoss > 0 && <Row k="Profit factor" v={(grossWin / grossLoss).toFixed(2)} color={grossWin > grossLoss ? C.green : C.red} />}
+      <Row k="Best trade" v={`${name(best)} ${signed(best.pnl, 0, '')} ₹`} color={C.green} />
+      <Row k="Worst trade" v={`${name(worst)} ${signed(worst.pnl, 0, '')} ₹`} color={C.red} />
+    </Card>
+  );
+}
+
 // ---------------------------------------------------------------- alerts
 function AlertsPage({ onBack }) {
   const [alerts, saveAlerts] = useStored('alerts', []);
+  const [move, saveMove] = useStored('moveAlert', { pct: 0, sent: {} });
   const [busy, setBusy] = useState(false);
   const L = alerts || [];
   const del = (a) => saveAlerts((l) => l.filter((x) => x.id !== a.id));
@@ -205,7 +232,17 @@ function AlertsPage({ onBack }) {
     <View style={{ flex: 1 }}>
       <TopBar title="Price alerts" onBack={onBack} right={<Pressable onPress={async () => { setBusy(true); await checkAlerts({ force: true }); setBusy(false); }}><Text style={{ color: C.blue, fontSize: 12 }}>{busy ? 'Checking…' : 'Check now'}</Text></Pressable>} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 30 }}>
-        {!L.length && <Card><Text style={styles.muted}>No alerts. Open a stock and tap 🔔 to add one.</Text></Card>}
+        <Card title="Watchlist move alert">
+          <Text style={styles.small}>Notify me once a day when any watchlist stock moves up or down more than:</Text>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+            {[0, 2, 3, 5].map((p) => (
+              <Pressable key={p} onPress={() => saveMove({ ...(move || {}), pct: p })} style={{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: 14, backgroundColor: (move?.pct || 0) === p ? C.blue : C.card2 }}>
+                <Text style={{ color: C.text, fontSize: 12, fontWeight: '700' }}>{p ? `${p}%` : 'Off'}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </Card>
+        {!L.length && <Card style={{ marginTop: 14 }}><Text style={styles.muted}>No price alerts. Open a stock and tap 🔔 to add one.</Text></Card>}
         {L.map((a) => (
           <Pressable key={a.id} onLongPress={() => del(a)} style={[styles.pick, { opacity: a.triggered ? 0.65 : 1 }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

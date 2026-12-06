@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { TopBar, useApp } from '../appctx';
 import { Icon } from '../components/Icons';
-import { marketCountdown, upcomingHolidays } from '../engine/holidays';
+import { marketCountdown, marketStatus, upcomingHolidays } from '../engine/holidays';
+import { upstoxSectors } from '../engine/upstox';
 import { CUE_SYMBOLS } from '../engine/morning';
 import { C, dayName, fmt, inr, signed, tone } from '../theme';
 import { Card, heat, LiveLabel, PickCard, Row, styles } from './Stock';
@@ -18,7 +19,14 @@ export function HomeScreen() {
   const { D, N, M: MD, cues, coms, loading, updated, st, rawErr, reload } = feed;
   const { width } = useWindowDimensions();
   const M = D?.market, mood = N?.mood || M?.mood;
-  const sectors = N?.sectors?.length ? N.sectors : (M?.sectors || []).map((x) => ({ name: x.name.replace(/^Nifty /, ''), pct: x.d1 }));
+  const [liveSec, setLiveSec] = useState(null);
+  useEffect(() => {
+    const load = () => upstoxSectors().then((s) => s?.length && setLiveSec(s)).catch(() => {});
+    load();
+    const t = setInterval(() => marketStatus().state === 'open' && load(), 60e3);
+    return () => clearInterval(t);
+  }, []);
+  const sectors = liveSec || (N?.sectors?.length ? N.sectors : (M?.sectors || []).map((x) => ({ name: x.name.replace(/^Nifty /, ''), pct: x.d1 })));
   const tileW = (width - 32 - 24 - 12) / 3;
   const todayIst = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
   const fresh = D && D.session >= todayIst;
@@ -96,7 +104,7 @@ export function HomeScreen() {
         )}
 
         {sectors.length > 0 && (
-          <Card title="Sector heatmap (last session)" style={{ marginTop: 14 }}>
+          <Card title={liveSec ? 'Sector heatmap (live · Upstox)' : 'Sector heatmap (last session)'} style={{ marginTop: 14 }}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               {sectors.map((x) => (
                 <View key={x.name} style={{ width: tileW, backgroundColor: heat(x.pct), borderRadius: 8, padding: 6 }}>
