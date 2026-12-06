@@ -167,3 +167,31 @@ export async function nseCorporateActions(symbol, fromDate, toDate) {
   const j = await callTool(HIST, 'get_corporate_actions', { symbol: nseSymbol(symbol), fromDate, toDate });
   return j.actions || j.data || j.corporate_actions || (Array.isArray(j) ? j : []);
 }
+
+const WEB_UA = { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36', Accept: 'application/json' };
+async function nseWeb(page, api) {
+  const h = { ...WEB_UA, Referer: `https://www.nseindia.com/${page}` };
+  await fetch(`https://www.nseindia.com/${page}`, { headers: h }).catch(() => {}); // sets NSE's cookies
+  const r = await fetch(`https://www.nseindia.com/api/${api}`, { headers: h });
+  if (!r.ok) throw new Error(`NSE HTTP ${r.status}`);
+  return r.json();
+}
+
+/** IPOs open for subscription now (mainboard + SME) with price band, dates, lot size and subscription. Throws if NSE blocks it. */
+export async function nseOpenIpos() {
+  const rows = await nseWeb('market-data/all-upcoming-issues-ipo', 'ipo-current-issue');
+  return (Array.isArray(rows) ? rows : rows?.data || []).map((x) => ({
+    sym: x.symbol, name: x.companyName, series: x.series, start: x.issueStartDate, end: x.issueEndDate,
+    band: x.issuePrice, size: x.issueSize, subscribed: x.noOfTime, lot: x.lotSize || x.minBidQuantity,
+  }));
+}
+
+/** FII/DII cash-market buy/sell for the latest session (₹ crore), from NSE's website. Throws if NSE blocks the request. */
+export async function nseFiiDiiCash() {
+  const rows = await nseWeb('reports/fii-dii', 'fiidiiTradeReact');
+  const pick = (re) => rows.find((x) => re.test(x.category || ''));
+  const f = pick(/FII|FPI/i), d = pick(/DII/i);
+  if (!f || !d) throw new Error('No FII/DII data');
+  const n = (x) => ({ buy: +x.buyValue, sell: +x.sellValue, net: +x.netValue });
+  return { date: f.date, fii: n(f), dii: n(d) };
+}
