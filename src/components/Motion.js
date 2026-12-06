@@ -38,7 +38,7 @@ export function PressScale({ children, style, scaleTo = 0.97, ...props }) {
   const s = useRef(new Animated.Value(1)).current;
   const to = (v) => Animated.spring(s, { toValue: v, speed: 40, bounciness: 4, useNativeDriver: true }).start();
   return (
-    <Pressable {...props} onPressIn={(e) => { to(scaleTo); Haptic.press(); props.onPressIn?.(e); }} onPressOut={(e) => { to(1); props.onPressOut?.(e); }}>
+    <Pressable {...props} onPress={props.onPress && ((e) => { Haptic.press(); props.onPress(e); })} onPressIn={(e) => { to(scaleTo); props.onPressIn?.(e); }} onPressOut={(e) => { to(1); props.onPressOut?.(e); }}>
       <Animated.View style={[style, { transform: [{ scale: s }] }]}>{children}</Animated.View>
     </Pressable>
   );

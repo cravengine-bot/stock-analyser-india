@@ -164,13 +164,12 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
   // ...gradually, following the scroll position (no snapping): the card's height, the big card's fade-out and the
   // slim bar's fade-in are all tied to how far you've scrolled
   const scrollY = useRef(new Animated.Value(0)).current;
-  const [fullH, setFullH] = useState(0);
+  const [fullH, setFullH] = useState(0), [headTotal, setHeadTotal] = useState(260);
   const SLIM = 50, travel = Math.max(1, fullH - SLIM);
-  const onScroll = Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: false });
-  const headH = scrollY.interpolate({ inputRange: [0, travel], outputRange: [fullH || 1, SLIM], extrapolate: 'clamp' });
-  const bigOp = scrollY.interpolate({ inputRange: [0, travel * 0.6], outputRange: [1, 0], extrapolate: 'clamp' });
-  const bigShift = scrollY.interpolate({ inputRange: [0, travel], outputRange: [0, -14], extrapolate: 'clamp' });
-  const slimOp = scrollY.interpolate({ inputRange: [travel * 0.55, travel], outputRange: [0, 1], extrapolate: 'clamp' });
+  const onScroll = Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true });
+  const headY = scrollY.interpolate({ inputRange: [0, travel], outputRange: [0, -travel], extrapolate: 'clamp' });
+  const bigOp = scrollY.interpolate({ inputRange: [0, travel * 0.7], outputRange: [1, 0], extrapolate: 'clamp' });
+  const slimOp = scrollY.interpolate({ inputRange: [travel * 0.6, travel], outputRange: [0, 1], extrapolate: 'clamp' });
   useEffect(() => { scrollY.setValue(0); }, [tab]);
   const tabs = TABS.filter((t) => !(A.commodity && (t === 'Global' || t === 'Fundamentals')));
   // Swipe left/right on the content to move between sections; the chip row scrolls to keep the current one in view
@@ -217,17 +216,29 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
   }, [tab]);
   return (
     <View style={{ flex: 1 }}>
-      <Animated.View style={[{ marginHorizontal: 16, marginTop: 2 }, fullH ? { height: headH, overflow: 'hidden' } : null]}>
-      <Animated.View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: slimOp }}>
-        <Hero tone={chg >= 0 ? 'up' : 'down'} style={{ height: SLIM, paddingVertical: 0, paddingHorizontal: 14, borderRadius: 18, justifyContent: 'center' }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <Text style={{ color: C.text, fontWeight: '800', fontSize: 15, flex: 1 }} numberOfLines={1}>{A.symbol.replace(/\.(NS|BO)$/, '')}</Text>
-            <PricePulse value={price}><Text style={{ color: C.text, fontWeight: '800', fontSize: 18 }}>{inr(price)}</Text></PricePulse>
-            <Text style={{ color: tone(chg), fontWeight: '800' }}>{chg >= 0 ? '▲' : '▼'} {signed(chg)}</Text>
-          </View>
-        </Hero>
+      <View style={{ flex: 1, overflow: 'hidden' }} {...swipe.panHandlers}>
+      <Animated.View style={{ flex: 1, transform: [{ translateX: slide }], opacity: slide.interpolate({ inputRange: [-width, 0, width], outputRange: [0.4, 1, 0.4], extrapolate: 'clamp' }) }}>
+      <Animated.ScrollView key={tab} scrollEnabled={!lockY} onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ padding: 16, paddingTop: headTotal + 4, paddingBottom: 40 }}>
+        <View>
+        {tab === 'Overview' && <Overview A={A} W={W} morning={ctx.morning} />}
+        {tab === 'Levels' && <LevelsTab R={R} A={A} W={W} morning={ctx.morning} />}
+        {tab === 'Chart' && <ChartTab A={A} W={W} />}
+        {tab === 'Indicators' && <IndicatorsTab A={A} W={W} />}
+        {tab === 'Global' && <GlobalTab A={A} W={W} />}
+        {tab === 'News' && <NewsTab A={A} />}
+        {tab === 'Fundamentals' && <FundTab A={A} />}
+        {tab === 'Risk' && <RiskTab A={A} W={W} />}
+        {tab === 'Data' && <DataTab A={A} />}
+        </View>
+        <Text style={[styles.small, { marginTop: 8 }]}>Full analysis at {A.asOf.toLocaleTimeString('en-IN')} · price refreshes every minute while the market is open · tap ↻ to re-run everything · swipe left or right to change section · Not investment advice.</Text>
+      </Animated.ScrollView>
       </Animated.View>
-      <Animated.View onLayout={(e) => { if (!fullH) setFullH(e.nativeEvent.layout.height); }} style={{ opacity: bigOp, transform: [{ translateY: bigShift }] }}>
+      </View>
+      {/* Header floats above the content and only moves (no resizing), so scrolling stays smooth */}
+      <Animated.View pointerEvents="box-none" onLayout={(e) => setHeadTotal(e.nativeEvent.layout.height)}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: C.bg, transform: [{ translateY: headY }] }}>
+      <View pointerEvents="box-none" style={{ marginHorizontal: 16, marginTop: 2 }}>
+      <Animated.View onLayout={(e) => { if (!fullH) setFullH(e.nativeEvent.layout.height); }} style={{ opacity: bigOp }}>
       <Hero tone={chg >= 0 ? 'up' : 'down'}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Text style={[styles.name, { flex: 1 }]} numberOfLines={1}>{A.name}</Text>
@@ -248,7 +259,16 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
         </View>
       </Hero>
       </Animated.View>
+      <Animated.View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: Math.max(0, fullH - SLIM), opacity: slimOp }}>
+        <Hero tone={chg >= 0 ? 'up' : 'down'} style={{ height: SLIM, paddingVertical: 0, paddingHorizontal: 14, borderRadius: 18, justifyContent: 'center' }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Text style={{ color: C.text, fontWeight: '800', fontSize: 15, flex: 1 }} numberOfLines={1}>{A.symbol.replace(/\.(NS|BO)$/, '')}</Text>
+            <PricePulse value={price}><Text style={{ color: C.text, fontWeight: '800', fontSize: 18 }}>{inr(price)}</Text></PricePulse>
+            <Text style={{ color: tone(chg), fontWeight: '800' }}>{chg >= 0 ? '▲' : '▼'} {signed(chg)}</Text>
+          </View>
+        </Hero>
       </Animated.View>
+      </View>
       <ScrollView ref={tabRef} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, marginTop: 12, marginBottom: 6 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
         {tabs.map((t) => (
           <Pressable key={t} onLayout={(e) => { chipX.current[t] = e.nativeEvent.layout.x; }} onPress={() => setTab(t)} style={[styles.tab, tab === t && styles.tabOn]}>
@@ -259,24 +279,7 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 5, marginBottom: 2 }}>
         {tabs.map((t) => <View key={t} style={{ width: tab === t ? 16 : 5, height: 5, borderRadius: 3, backgroundColor: tab === t ? C.blue : C.grid }} />)}
       </View>
-      <View style={{ flex: 1, overflow: 'hidden' }} {...swipe.panHandlers}>
-      <Animated.View style={{ flex: 1, transform: [{ translateX: slide }], opacity: slide.interpolate({ inputRange: [-width, 0, width], outputRange: [0.4, 1, 0.4], extrapolate: 'clamp' }) }}>
-      <ScrollView key={tab} scrollEnabled={!lockY} onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 40 }}>
-        <View>
-        {tab === 'Overview' && <Overview A={A} W={W} morning={ctx.morning} />}
-        {tab === 'Levels' && <LevelsTab R={R} A={A} W={W} morning={ctx.morning} />}
-        {tab === 'Chart' && <ChartTab A={A} W={W} />}
-        {tab === 'Indicators' && <IndicatorsTab A={A} W={W} />}
-        {tab === 'Global' && <GlobalTab A={A} W={W} />}
-        {tab === 'News' && <NewsTab A={A} />}
-        {tab === 'Fundamentals' && <FundTab A={A} />}
-        {tab === 'Risk' && <RiskTab A={A} W={W} />}
-        {tab === 'Data' && <DataTab A={A} />}
-        </View>
-        <Text style={[styles.small, { marginTop: 8 }]}>Full analysis at {A.asOf.toLocaleTimeString('en-IN')} · price refreshes every minute while the market is open · tap ↻ to re-run everything · swipe left or right to change section · Not investment advice.</Text>
-      </ScrollView>
       </Animated.View>
-      </View>
     </View>
   );
 }
