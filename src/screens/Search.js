@@ -10,11 +10,13 @@ import { Badge, Card, Chips, POPULAR, Row, styles } from './Stock';
 const POPULAR_ETF = ['NIFTYBEES', 'BANKBEES', 'GOLDBEES', 'SILVERBEES', 'JUNIORBEES', 'ITBEES', 'MON100', 'LIQUIDBEES'];
 
 export function SearchScreen() {
-  const { run, recent, feed, openMenu } = useApp();
+  const { run, recent, clearRecent, feed, openMenu } = useApp();
   const [mode, setMode] = useState('stocks');
   const [q, setQ] = useState('');
   const [res, setRes] = useState([]), [busy, setBusy] = useState(false), [fund, setFund] = useState(null), [fErr, setFErr] = useState(null);
   const etfs = feed.M?.etfs || [];
+  const mk = feed.D?.market || {};
+  const trending = [...(mk.gainers || []), ...(mk.losers || [])].filter((g) => g?.sym && Number.isFinite(g.d1)).sort((a, b) => Math.abs(b.d1) - Math.abs(a.d1)).slice(0, 10);
   useEffect(() => {
     if (q.trim().length < 2) { setRes([]); return; }
     let live = true;
@@ -85,7 +87,21 @@ export function SearchScreen() {
         ))}
         {!q && mode === 'stocks' && (
           <>
-            {recent.length > 0 && <><Text style={styles.h3}>Recent</Text><Chips items={recent.map((s) => [s, s.replace(/\.(NS|BO)$/, '')])} onPress={run} /></>}
+            {recent.length > 0 && (
+              <>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Text style={[styles.h3, { flex: 1 }]}>🕘 Search history</Text>
+                  <Pressable onPress={clearRecent} hitSlop={8}><Text style={{ color: C.muted, fontSize: 12 }}>Clear</Text></Pressable>
+                </View>
+                <Chips items={recent.map((s) => [s, s.replace(/\.(NS|BO)$/, '')])} onPress={run} />
+              </>
+            )}
+            {trending.length > 0 && (
+              <>
+                <Text style={styles.h3}>🔥 Trending (biggest moves last session)</Text>
+                <Chips items={trending.map((g) => [`${g.sym}.NS`, `${g.sym} ${signed(g.d1, 1)}`])} onPress={run} />
+              </>
+            )}
             <Text style={styles.h3}>Popular stocks</Text>
             <Chips items={POPULAR.map((s) => [`${s}.NS`, s])} onPress={run} />
             <Text style={styles.h3}>Popular ETFs</Text>

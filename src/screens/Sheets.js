@@ -10,7 +10,7 @@ function Sheet({ visible, onClose, title, children }) {
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
         <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }} onPress={onClose} />
-        <View style={{ backgroundColor: '#0f1729', borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 18, paddingBottom: 28, borderTopWidth: 1, borderColor: C.grid }}>
+        <View style={{ backgroundColor: C.bar, borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 18, paddingBottom: 28, borderTopWidth: 1, borderColor: C.grid }}>
           <Text style={{ color: C.text, fontSize: 18, fontWeight: '800', marginBottom: 10 }}>{title}</Text>
           {children}
         </View>

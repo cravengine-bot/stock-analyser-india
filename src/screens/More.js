@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Linking, Pressable, RefreshControl, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { LineChart } from '../components/Charts';
 import { checkAlerts } from '../alerts';
 import { checkForAppUpdate, updatesInfo, useApkUpdate } from '../updates';
@@ -11,7 +11,8 @@ import { marketStatus, NSE_HOLIDAYS, SPECIAL_SESSIONS } from '../engine/holidays
 import { fetchQuotes } from '../engine/quotes';
 import { setUpstoxTokenCache, testUpstoxToken, upstoxOptionChain, UPSTOX_TOKEN_KEY } from '../engine/upstox';
 import { charges, freshAccount, PAPER_START, useStored } from '../store';
-import { C, dayName, fmt, inr, signed, tone } from '../theme';
+import { C, dayName, fmt, inr, signed, tone, THEME_KEY } from '../theme';
+import * as Updates from 'expo-updates';
 import { NewListings, TrackCard } from './Setups';
 import { Badge, Card, Row, showScoreGuide, styles } from './Stock';
 
@@ -50,8 +51,32 @@ export function MoreScreen({ page, setPage }) {
             <Text style={{ color: C.muted }}>›</Text>
           </Pressable>
         ))}
+        <ThemeSwitch />
         <Text style={[styles.small, { marginTop: 16 }]}>Stock Analyser India v4.1 · Rules-based technical setups for education and research. Not investment advice or a SEBI-registered recommendation.</Text>
       </ScrollView>
+    </View>
+  );
+}
+
+/** Dark / light look. Saving restarts the app so every screen picks up the new colours. */
+function ThemeSwitch() {
+  const [, save] = useStored(THEME_KEY, 'dark');
+  const pick = async (m) => {
+    if (m === C.mode) return;
+    await save(m);
+    Updates.reloadAsync().catch(() => Alert.alert('Theme saved', 'Close and reopen the app to see the new look.'));
+  };
+  return (
+    <View style={[styles.pick, { flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
+      <Text style={{ fontSize: 18 }}>{C.mode === 'dark' ? '🌙' : '☀️'}</Text>
+      <View style={{ flex: 1 }}><Text style={{ color: C.text, fontWeight: '700' }}>Appearance</Text><Text style={styles.small}>Soft dark or soft light colours</Text></View>
+      <View style={{ flexDirection: 'row', backgroundColor: C.card2, borderRadius: 10, padding: 3 }}>
+        {[['dark', 'Dark'], ['light', 'Light']].map(([k, l]) => (
+          <Pressable key={k} onPress={() => pick(k)} style={{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: 8, backgroundColor: C.mode === k ? C.blue : 'transparent' }}>
+            <Text style={{ color: C.mode === k ? C.onAccent : C.muted, fontWeight: '700', fontSize: 12 }}>{l}</Text>
+          </Pressable>
+        ))}
+      </View>
     </View>
   );
 }
@@ -150,8 +175,8 @@ function PaperPage({ onBack }) {
   const reset = () => Alert.alert('Reset paper account?', 'All positions and history are cleared and cash goes back to ₹10,00,000.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Reset', style: 'destructive', onPress: () => saveAcct(freshAccount()) }]);
   return (
     <View style={{ flex: 1 }}>
-      <TopBar title="Paper trading" onBack={onBack} right={<Pressable onPress={reset}><Text style={{ color: C.muted, fontSize: 12 }}>Reset</Text></Pressable>} />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 30 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={refresh} tintColor={C.text} />}>
+      <TopBar title="Paper trading" onBack={onBack} onReload={refresh} right={<Pressable onPress={reset}><Text style={{ color: C.muted, fontSize: 12 }}>Reset</Text></Pressable>} />
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 30 }}>
         <Card>
           <Text style={styles.small}>Account value</Text>
           <Text style={[styles.price, { fontSize: 26 }]}>{inr(equity, 0)}</Text>

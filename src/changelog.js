@@ -1,5 +1,12 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '4.5.0': [
+    'A calmer look: softer, low-glare colours that are easier on the eyes.',
+    'Dark or light: choose in More → Appearance.',
+    'Every page now has a ↻ reload button at the top. It spins while syncing and shows ✓ when done. Pulling the screen down no longer reloads.',
+    'New animations: an opening splash, smoother page changes, shimmering placeholders while data loads, watchlist cards that slide in, and prices that glow green or red when they move.',
+    'Search: your search history (with Clear) and today\'s trending stocks.',
+  ],
   '4.4.2': [
     'Watchlist move alerts: More → Price alerts → choose 2%, 3% or 5%, and get a notification (once a day per stock) when a watchlist stock moves that much.',
     'Sector heatmap on Home is now live from Upstox when your token is saved.',

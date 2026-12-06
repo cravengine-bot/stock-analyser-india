@@ -1,8 +1,9 @@
 import React from 'react';
+import { C } from '../theme';
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 
 // Simple line icons for the bottom bar and menu (no icon font needed)
-export function Icon({ name, size = 22, color = '#e5e7eb', sw = 1.8 }) {
+export function Icon({ name, size = 22, color = C.text, sw = 1.8 }) {
   const p = { stroke: color, strokeWidth: sw, fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' };
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">

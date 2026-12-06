@@ -19,7 +19,7 @@ export function WhatsNew() {
   return (
     <Modal visible transparent animationType="fade" onRequestClose={close}>
       <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 22 }}>
-        <View style={{ backgroundColor: '#0f1729', borderRadius: 18, padding: 20, borderWidth: 1, borderColor: C.grid, maxHeight: '80%' }}>
+        <View style={{ backgroundColor: C.bar, borderRadius: 18, padding: 20, borderWidth: 1, borderColor: C.grid, maxHeight: '80%' }}>
           <Text style={{ fontSize: 30 }}>🎉</Text>
           <Text style={{ color: C.text, fontSize: 20, fontWeight: '800', marginTop: 4 }}>Updated to {show}</Text>
           <Text style={{ color: C.green, fontSize: 12, marginTop: 2 }}>✓ The update reached your phone (app build {installedBuild()})</Text>

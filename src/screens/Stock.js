@@ -1,9 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Share, Keyboard, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Share, Keyboard, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { marketStatus } from '../engine/holidays';
 import { fetchQuote } from '../engine/quotes';
-import { Appear, PressScale, Screen as ScreenFade } from '../components/Motion';
+import { Appear, PressScale, PricePulse, Screen as ScreenFade } from '../components/Motion';
 import { LineChart, RangeBars, ScoreBar } from '../components/Charts';
 import { HBars, IntradayChart, MultiLineChart, ProCandleChart } from '../components/ProCharts';
 import { analyse } from '../engine/analyse';
@@ -56,7 +56,7 @@ export function QualityTag({ q, small }) {
   );
 }
 export const Badge = ({ text, color }) => (
-  <View style={{ backgroundColor: color, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 1 }}><Text style={{ color: '#0b1220', fontWeight: '800', fontSize: 11 }}>{text}</Text></View>
+  <View style={{ backgroundColor: color, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 1 }}><Text style={{ color: C.badgeText, fontWeight: '800', fontSize: 11 }}>{text}</Text></View>
 );
 
 export function PickCard({ p, run, swing, index = 0 }) {
@@ -154,8 +154,6 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
   const { width } = useWindowDimensions();
   const W = width - 32 - 24;
   const R = A.range;
-  const [refreshing, setRefreshing] = useState(false);
-  const refresh = async () => { setRefreshing(true); await onRefresh(); setRefreshing(false); };
   const { q, st } = useLivePrice(A);
   const price = q?.price ?? A.price, chg = q ? (q.price / A.prevClose - 1) * 100 : A.changePct;
   const watched = ctx.isWatched?.(A.symbol);
@@ -170,7 +168,7 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
         <Text style={styles.muted}>{A.symbol} · {A.exchange}{A.sector ? ` · ${A.sector}` : ''}</Text>
         {A.newListing && <View style={{ flexDirection: 'row', marginTop: 4 }}><Badge text={`🆕 ${A.newListing.badge}`} color={C.purple} /></View>}
         <View style={{ flexDirection: 'row', alignItems: 'baseline', marginTop: 4, gap: 8 }}>
-          <Text style={styles.price}>{inr(price)}</Text>
+          <PricePulse value={price}><Text style={styles.price}>{inr(price)}</Text></PricePulse>
           <Text style={{ color: tone(chg), fontSize: 16, fontWeight: '600' }}>{signed(chg)}</Text>
           <View style={{ flex: 1 }} />
           {ctx.onPaper && <Pressable onPress={() => ctx.onPaper(A, price)} style={[styles.chip, { backgroundColor: C.blue }]}><Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>Paper trade</Text></Pressable>}
@@ -184,8 +182,7 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
           </Pressable>
         ))}
       </ScrollView>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 40 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={C.text} />}>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 40 }}>
         <ScreenFade k={tab} style={{ flex: 0 }}>
         {tab === 'Overview' && <Overview A={A} W={W} morning={ctx.morning} />}
         {tab === 'Levels' && <LevelsTab R={R} A={A} W={W} morning={ctx.morning} />}
