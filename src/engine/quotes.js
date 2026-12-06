@@ -1,7 +1,8 @@
 // Lightweight latest-price lookups for the watchlist, alerts and paper trading.
-// NSE stocks/ETFs: NSE's official live quote (1–3 min delay); anything else: Yahoo Finance (~15 min delay).
+// With an Upstox token (More → Upstox): Upstox live quotes first. Otherwise NSE stocks/ETFs: NSE's official live quote (1–3 min delay); anything else: Yahoo Finance (~15 min delay).
 import { fetchDaily } from './data';
 import { nseQuote } from './nse';
+import { upstoxQuotes } from './upstox';
 
 const cache = {};
 export async function fetchQuote(symbol, maxAgeMs = 30e3) {
@@ -26,6 +27,10 @@ export async function fetchQuote(symbol, maxAgeMs = 30e3) {
 }
 export async function fetchQuotes(symbols) {
   const out = {};
+  try { // Upstox live quotes in one call when a token is set; anything missing falls back below
+    const u = await upstoxQuotes(symbols.filter((s) => !(cache[s] && Date.now() - cache[s].at < 30e3)));
+    for (const [s, q] of Object.entries(u)) cache[s] = { at: Date.now(), q };
+  } catch {}
   // small batches so NSE isn't flooded
   for (let i = 0; i < symbols.length; i += 4) {
     await Promise.all(symbols.slice(i, i + 4).map(async (s) => { try { out[s] = await fetchQuote(s); } catch { out[s] = null; } }));

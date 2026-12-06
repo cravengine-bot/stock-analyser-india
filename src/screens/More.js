@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 import { checkAlerts } from '../alerts';
 import { checkForAppUpdate, updatesInfo, useApkUpdate } from '../updates';
 import { JS_VERSION } from '../version';
@@ -8,6 +8,7 @@ import { Icon } from '../components/Icons';
 import { fetchDaily, googleNews } from '../engine/data';
 import { marketStatus, NSE_HOLIDAYS, SPECIAL_SESSIONS } from '../engine/holidays';
 import { fetchQuotes } from '../engine/quotes';
+import { setUpstoxTokenCache, testUpstoxToken, UPSTOX_TOKEN_KEY } from '../engine/upstox';
 import { charges, freshAccount, PAPER_START, useStored } from '../store';
 import { C, dayName, fmt, inr, signed, tone } from '../theme';
 import { NewListings, TrackCard } from './Setups';
@@ -21,6 +22,7 @@ export const MENU = [
   ['holidays', 'Market holidays', 'calendar', 'NSE trading holidays & market status'],
   ['track', 'Track record', 'trophy', 'How the published picks actually did'],
   ['guide', 'How setups are built', 'info', 'Score labels, rules, backtests, data sources'],
+  ['upstox', 'Upstox live data', 'chart', 'Add your Upstox token for faster live prices'],
   ['updates', 'App updates', 'rocket', 'Version and small over-the-air updates'],
 ];
 
@@ -34,6 +36,7 @@ export function MoreScreen({ page, setPage }) {
   if (page === 'holidays') return <HolidaysPage onBack={back} />;
   if (page === 'track') return <TrackPage onBack={back} />;
   if (page === 'guide') return <GuidePage onBack={back} />;
+  if (page === 'upstox') return <UpstoxPage onBack={back} />;
   if (page === 'updates') return <UpdatesPage onBack={back} />;
   return (
     <View style={{ flex: 1 }}>
@@ -47,6 +50,47 @@ export function MoreScreen({ page, setPage }) {
           </Pressable>
         ))}
         <Text style={[styles.small, { marginTop: 16 }]}>Stock Analyser India v4.1 · Rules-based technical setups for education and research. Not investment advice or a SEBI-registered recommendation.</Text>
+      </ScrollView>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- Upstox token (stays on this phone)
+function UpstoxPage({ onBack }) {
+  const [saved, save] = useStored(UPSTOX_TOKEN_KEY, null);
+  const [text, setText] = useState(''), [msg, setMsg] = useState(null), [busy, setBusy] = useState(false);
+  const check = async (t) => {
+    setBusy(true);
+    try { const p = await testUpstoxToken(t); setMsg({ ok: true, t: `Working · Nifty 50 ${fmt(p)}` }); return true; }
+    catch (e) { setMsg({ ok: false, t: `Not working: ${e.message}` }); return false; }
+    finally { setBusy(false); }
+  };
+  const onSave = async () => {
+    const t = text.trim();
+    if (!t || !(await check(t))) return;
+    await save(t); setUpstoxTokenCache(t); setText('');
+  };
+  const onRemove = async () => { await save(null); setUpstoxTokenCache(null); setMsg(null); };
+  return (
+    <View style={{ flex: 1 }}>
+      <TopBar title="Upstox live data" onBack={onBack} />
+      <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+        <Card title="Status">
+          <Row k="Upstox token" v={saved ? `Saved (…${saved.slice(-4)})` : 'Not added'} color={saved ? C.green : C.muted} />
+          <Row k="Live prices from" v={saved ? 'Upstox, then NSE/Yahoo if needed' : 'NSE and Yahoo'} />
+          {msg && <Text style={[styles.small, { color: msg.ok ? C.green : C.red, marginTop: 6 }]}>{msg.t}</Text>}
+          {saved && (
+            <View style={{ flexDirection: 'row', gap: 16, marginTop: 10 }}>
+              <Pressable onPress={() => check(saved)}><Text style={{ color: C.blue }}>{busy ? 'Checking…' : 'Test'}</Text></Pressable>
+              <Pressable onPress={onRemove}><Text style={{ color: C.red }}>Remove</Text></Pressable>
+            </View>
+          )}
+        </Card>
+        <Card title={saved ? 'Replace token' : 'Add token'} style={{ marginTop: 14 }}>
+          <TextInput value={text} onChangeText={setText} placeholder="Paste your Upstox Analytics token" placeholderTextColor={C.muted} autoCapitalize="none" autoCorrect={false} secureTextEntry style={[styles.search, { flex: 0, marginTop: 4 }]} />
+          <Pressable onPress={onSave} disabled={busy || !text.trim()} style={{ marginTop: 10 }}><Text style={{ color: text.trim() ? C.blue : C.muted, fontWeight: '700' }}>{busy ? 'Checking…' : 'Test and save'}</Text></Pressable>
+          <Text style={[styles.small, { marginTop: 10 }]}>Get it at account.upstox.com/developer/apps → Analytics → Generate Token. It is read-only (cannot place orders) and lasts one year. It is kept only on this phone.</Text>
+        </Card>
       </ScrollView>
     </View>
   );
