@@ -7,6 +7,10 @@ export const CHANGELOG = {
     'New animations: an opening splash, smoother page changes, shimmering placeholders while data loads, watchlist cards that slide in, and prices that glow green or red when they move.',
     'Search: your search history (with Clear) and today\'s trending stocks.',
   ],
+  '4.4.3': [
+    'IPOs: More → IPOs now lists issues open for subscription on NSE, with price band, open and close dates, lot size and how many times it is subscribed.',
+    'FII/DII cash flows: More → F&O shows how much foreign and domestic institutions bought or sold in the cash market on the last trading day.',
+  ],
   '4.4.2': [
     'Watchlist move alerts: More → Price alerts → choose 2%, 3% or 5%, and get a notification (once a day per stock) when a watchlist stock moves that much.',
     'Sector heatmap on Home is now live from Upstox when your token is saved.',
