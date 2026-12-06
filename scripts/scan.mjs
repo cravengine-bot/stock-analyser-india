@@ -204,7 +204,7 @@ async function evaluateHistory(history, session) {
       try {
         const b = (await barsFor(p.sym)).find((x) => x.date === day.session);
         if (!b) { if ((Date.parse(session) - Date.parse(day.session)) / 864e5 > 7) p.outcome = { result: 'no data' }; continue; }
-        p.outcome = simulateDaily(p, b);
+        p.outcome = { ...simulateDaily(p, b), bar: { o: r2(b.o), h: r2(b.h), l: r2(b.l), c: r2(b.c) } };
       } catch { /* retry tomorrow */ }
     }
     for (const p of day.swing || []) {
@@ -262,6 +262,46 @@ function trackRecord(days) {
   };
   const last = days.slice(-30);
   return { intraday: stat(last.flatMap((d) => d.intraday || [])), swing: stat(last.flatMap((d) => d.swing || [])), sessions: last.length, method: 'Checked against NSE daily candles; when a day touched both the stop and Target 1, it counts as a stop.' };
+}
+
+// 30-day pass/fail log for the phone: one entry per morning, with a plain reason per pick.
+// A day drops off once it is more than 30 calendar days old.
+const PENDING = ['Waiting for entry', 'Open'];
+function verdict(o) {
+  if (!o) return 'pending';
+  if (PENDING.includes(o.result)) return 'pending';
+  if (NOT_TRADES.includes(o.result) || o.r == null) return 'no trade';
+  return o.r > 0 ? 'pass' : 'fail';
+}
+function explain(p, kind) {
+  const o = p.outcome, b = o?.bar, t1 = p.targets?.[0], buy = p.side !== 'SELL';
+  const lv = `entry ₹${p.entry}, stop ₹${p.stop}, target ₹${t1}`;
+  const day = b ? ` The day's range was ₹${b.l}–₹${b.h}, closing at ₹${b.c}.` : '';
+  const rr = o?.r != null ? ` (${o.r > 0 ? '+' : ''}${o.r}R)` : '';
+  if (!o) return `Not checked yet (${lv}).`;
+  switch (o.result) {
+    case 'Target 1': return `Hit Target 1 ₹${t1} without touching the stop ₹${p.stop}${o.days != null ? ` in ${o.days + 1} day(s)` : ''}${rr}.${day}`;
+    case 'Stop': return `Hit the stop-loss ₹${p.stop}${o.days != null ? ` after ${o.days + 1} day(s)` : ''}${rr}. If a day touched both the stop and the target, it counts as a stop.${day}`;
+    case 'Closed': case 'Closed (T1 touched)': return `Entered at about ₹${p.entry}; neither stop nor target was hit, so it closed at the end of the day${rr}.${day}`;
+    case 'Time exit': return `Entered but neither stop nor target was hit within 15 trading days, so it was closed at the last price${rr}.`;
+    case 'Not filled': return kind === 'swing' ? `Price never came to the entry ₹${p.entry} within 5 days, so no trade.` : `Price never reached the entry ₹${p.entry} (${buy ? 'low' : 'high'} stayed away), so no trade.${day}`;
+    case 'Not triggered': return `Price did not break above ₹${p.entry}, so no trade.${day}`;
+    case 'Skipped (gapped above entry)': return `Opened too far above the entry to chase, so it was skipped.${day}`;
+    case 'Skipped (gapped past stop)': return `Opened beyond the stop-loss, so the trade was skipped.${day}`;
+    case 'Waiting for entry': return `Still waiting for the price to reach the entry ₹${p.entry}.`;
+    case 'Open': return `Trade is still running${rr} so far (${lv}).`;
+    case 'no data': return 'NSE had no price data for that day, so it could not be checked.';
+    default: return `${o.result}${rr}.`;
+  }
+}
+function trackDays(days, session) {
+  const cutoff = new Date(Date.parse(session) - 30 * 864e5).toISOString().slice(0, 10);
+  return days.filter((d) => d.session < session && d.session >= cutoff).reverse().map((d) => {
+    const row = (kind) => (p) => ({ sym: p.sym, side: p.side || 'BUY', entry: p.entry, stop: p.stop, target: p.targets?.[0], result: p.outcome?.result || 'Not checked', r: p.outcome?.r ?? null, verdict: verdict(p.outcome), why: explain(p, kind) });
+    const intraday = (d.intraday || []).map(row('intraday')), swing = (d.swing || []).map(row('swing'));
+    const all = [...intraday, ...swing], n = (v) => all.filter((x) => x.verdict === v).length;
+    return { session: d.session, passed: n('pass'), failed: n('fail'), noTrade: n('no trade'), pending: n('pending'), intraday, swing };
+  });
 }
 
 // ---------------------------------------------------------------- main
@@ -458,6 +498,7 @@ async function main() {
       intraday: d.intraday.map((p) => ({ sym: p.sym, side: p.side, result: p.outcome?.result, r: p.outcome?.r })),
       swing: d.swing.map((p) => ({ sym: p.sym, result: p.outcome?.result, r: p.outcome?.r })),
     })),
+    trackDays: trackDays(history.days, session),
     method: 'Intraday buys and sells. Ranking: technical setup quality 36%, backtested edge 15%, news & catalysts 14%, live pre-market global cue 12% (on your phone), sector strength 9%, market trend 6%, F&O & delivery 5%, volume 3%. Swing: technical + sentiment quality 55% (includes delivery trend, F&O build-up, bulk deals), backtested edge 15%, news 15%, sector 10%, market trend 5%.',
     excludedForCorporateActions: prelim.filter(({ r }) => r.corpAction).map(({ r }) => ({ sym: r.sym, action: r.corpAction, dates: r.corpActionDates })),
     disclaimer: 'Rules-based technical setups for education and research. Not investment advice. Past results do not guarantee future performance.',

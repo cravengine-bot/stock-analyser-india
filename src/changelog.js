@@ -1,5 +1,8 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '4.5.1': [
+    'Track record now shows every day of the last 30 days: how many morning picks passed, failed or never triggered, with a plain reason for each pick. Open More → Track record and tap a day.',
+  ],
   '4.5.0': [
     'A calmer look: softer, low-glare colours that are easier on the eyes.',
     'Dark or light: choose in More → Appearance.',
