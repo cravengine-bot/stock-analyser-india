@@ -1,2 +1,2 @@
 // Version of the app's code. Bump on every release (full APK or small update) — "What's new" uses it.
-export const JS_VERSION = '4.4.3';
+export const JS_VERSION = '4.5.0';

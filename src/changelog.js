@@ -1,5 +1,12 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '4.5.0': [
+    'A calmer look: softer, low-glare colours that are easier on the eyes.',
+    'Dark or light: choose in More → Appearance.',
+    'Every page now has a ↻ reload button at the top. It spins while syncing and shows ✓ when done. Pulling the screen down no longer reloads.',
+    'New animations: an opening splash, smoother page changes, shimmering placeholders while data loads, watchlist cards that slide in, and prices that glow green or red when they move.',
+    'Search: your search history (with Clear) and today\'s trending stocks.',
+  ],
   '4.4.3': [
     'IPOs: More → IPOs now lists issues open for subscription on NSE, with price band, open and close dates, lot size and how many times it is subscribed.',
     'FII/DII cash flows: More → F&O shows how much foreign and domestic institutions bought or sold in the cash market on the last trading day.',
