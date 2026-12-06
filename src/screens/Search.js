@@ -5,6 +5,7 @@ import { MultiLineChart } from '../components/ProCharts';
 import { searchSymbols } from '../engine/data';
 import { analyseFund, searchFunds } from '../engine/funds';
 import { C, dayName, fmt, inr, signed, tone } from '../theme';
+import { LogoLoader } from '../components/Logo';
 import { Badge, Card, Chips, POPULAR, Row, styles } from './Stock';
 
 const POPULAR_ETF = ['NIFTYBEES', 'BANKBEES', 'GOLDBEES', 'SILVERBEES', 'JUNIORBEES', 'ITBEES', 'MON100', 'LIQUIDBEES'];
@@ -126,7 +127,7 @@ function FundView({ F, onBack }) {
     const pts = h.filter((_, i) => i % step === 0 || i === h.length - 1);
     return [{ name: 'NAV', series: pts.map((x) => ({ date: x.date, v: (x.v / pts[0].v - 1) * 100 })) }];
   }, [F, p]);
-  if (F.loading) return <View style={styles.center}><ActivityIndicator color={C.blue} size="large" /><Text style={[styles.muted, { marginTop: 10 }]}>{F.name}</Text></View>;
+  if (F.loading) return <View style={styles.center}><LogoLoader size={56} label="Loading fund" sub={F.name} /></View>;
   const chg = F.prev ? (F.nav / F.prev - 1) * 100 : null;
   return (
     <View style={{ flex: 1 }}>

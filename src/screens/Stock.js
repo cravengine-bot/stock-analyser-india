@@ -29,7 +29,7 @@ export function shareSetup({ sym, name, plan, kind = 'Intraday', price }) {
   (plan.targets || []).forEach((t, i) => L.push(`Target ${i + 1}: ₹${fmt(t)}`));
   if (Number.isFinite(plan.rr)) L.push(`Reward:risk ${fx(plan.rr, 1)} : 1`);
   if (Number.isFinite(plan.quality)) L.push(`Setup quality ${Math.round(plan.quality)}/100 (${scoreLabel(plan.quality).text})`);
-  L.push('', 'From Stock Analyser India — rules-based setups for education, not investment advice.');
+  L.push('', 'From Arth — rules-based setups for education, not investment advice.');
   Share.share({ message: L.join('\n') }).catch(() => {});
 }
 
@@ -654,33 +654,33 @@ function RiskTab({ A, W }) {
 export const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
   searchRow: { flexDirection: 'row', paddingHorizontal: 16, paddingTop: 8, gap: 8 },
-  search: { flex: 1, backgroundColor: C.card, color: C.text, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, fontSize: 15 },
+  search: { flex: 1, backgroundColor: C.card, color: C.text, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 13, fontSize: 15, borderWidth: 1, borderColor: C.grid },
   homeBtn: { backgroundColor: C.card, borderRadius: 12, paddingHorizontal: 14, justifyContent: 'center' },
-  sugBox: { marginHorizontal: 16, marginTop: 4, backgroundColor: C.card2, borderRadius: 12, overflow: 'hidden', zIndex: 10 },
+  sugBox: { marginHorizontal: 16, marginTop: 4, backgroundColor: C.card2, borderRadius: 16, overflow: 'hidden', zIndex: 10 },
   sug: { padding: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.grid },
   sugSym: { color: C.text, fontWeight: '700' },
   tag: { color: C.blue, fontSize: 11, fontWeight: '600' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  h1: { color: C.text, fontSize: 24, fontWeight: '800', marginBottom: 6 },
-  h3: { color: C.text, fontSize: 15, fontWeight: '700', marginTop: 22 },
+  h1: { color: C.text, fontSize: 28, fontWeight: '800', marginBottom: 6, letterSpacing: -0.6 },
+  h3: { color: C.text, fontSize: 16, fontWeight: '800', marginTop: 24, marginBottom: 4, letterSpacing: -0.2 },
   muted: { color: C.muted, fontSize: 13 },
   small: { color: C.muted, fontSize: 11 },
   err: { color: C.red, marginTop: 14 },
-  chip: { backgroundColor: C.card, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16 },
-  name: { color: C.text, fontSize: 20, fontWeight: '800' },
-  price: { color: C.text, fontSize: 28, fontWeight: '800' },
-  tab: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, backgroundColor: C.card, minHeight: 34, justifyContent: 'center' },
-  tabOn: { backgroundColor: C.blue },
-  card: { backgroundColor: C.card, borderRadius: 14, padding: 12, marginBottom: 12 },
-  cardTitle: { color: C.text, fontWeight: '700', fontSize: 15, marginBottom: 8 },
+  chip: { backgroundColor: C.card, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: C.grid },
+  name: { color: C.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.4 },
+  price: { color: C.text, fontSize: 34, fontWeight: '800', letterSpacing: -1 },
+  tab: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, backgroundColor: C.card, minHeight: 36, justifyContent: 'center', borderWidth: 1, borderColor: C.grid },
+  tabOn: { backgroundColor: C.blue, borderColor: C.blue },
+  card: { backgroundColor: C.card, borderRadius: 20, padding: 16, marginBottom: 14, borderWidth: 1, borderColor: C.grid },
+  cardTitle: { color: C.text, fontWeight: '800', fontSize: 16, marginBottom: 10, letterSpacing: -0.2 },
   big: { fontSize: 24, fontWeight: '800' },
   row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5, gap: 10 },
   bullet: { color: C.text, fontSize: 13, lineHeight: 20 },
   sigRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 7, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.grid, gap: 6 },
-  news: { flexDirection: 'row', backgroundColor: C.card, borderRadius: 12, padding: 12, marginBottom: 8, gap: 10 },
+  news: { flexDirection: 'row', backgroundColor: C.card, borderRadius: 18, padding: 14, marginBottom: 10, gap: 10, borderWidth: 1, borderColor: C.grid },
   dot: { width: 8, height: 8, borderRadius: 4, marginTop: 6 },
-  h2: { color: C.text, fontSize: 17, fontWeight: '800', marginTop: 18, marginBottom: 2 },
-  pick: { backgroundColor: C.card, borderRadius: 12, padding: 12, marginTop: 8 },
+  h2: { color: C.text, fontSize: 19, fontWeight: '800', marginTop: 20, marginBottom: 4, letterSpacing: -0.3 },
+  pick: { backgroundColor: C.card, borderRadius: 18, padding: 14, marginTop: 10, borderWidth: 1, borderColor: C.grid },
   kv: { color: C.muted, fontSize: 12 },
-  mini: { backgroundColor: C.card2, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5 },
+  mini: { backgroundColor: C.card2, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6 },
 });
