@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { TopBar, useApp } from '../appctx';
+import { Icon } from '../components/Icons';
 import { marketStatus } from '../engine/holidays';
 import { fetchQuotes } from '../engine/quotes';
 import { useStored } from '../store';
@@ -15,6 +16,10 @@ export function WatchlistScreen() {
   const [peek, setPeek] = useState(null);
   const [alerts] = useStored('alerts', []);
   const [sort, setSort] = useState('added');
+  // Select mode: tick stocks, then remove them together
+  const [sel, setSel] = useState(null); // null = off, otherwise a Set of symbols
+  const toggleSel = (sym) => setSel((S) => { const n = new Set(S); n.has(sym) ? n.delete(sym) : n.add(sym); return n; });
+  const removeSelected = () => { const S = sel; saveWatch((l) => l.filter((x) => !S.has(x.symbol))); setSel(null); };
   const [Q, setQ] = useState({}), [loading, setLoading] = useState(false), [at, setAt] = useState(null), [st, setSt] = useState(marketStatus());
   const load = useCallback(async () => {
     if (!watch.length) return;
@@ -30,7 +35,6 @@ export function WatchlistScreen() {
   // which watched stocks appear in today's setups
   const picks = new Set([...(feed.D?.intraday.longs || []), ...Object.values(feed.D?.intraday.groups || {}).flat()].map((p) => `${p.sym}.NS`));
   const swings = new Set([...(feed.D?.swing || []), ...Object.values(feed.D?.swingGroups || {}).flat()].map((p) => `${p.sym}.NS`));
-  const removeNow = (w) => saveWatch((l) => l.filter((x) => x.symbol !== w.symbol));
   const sorted = useMemo(() => {
     const L = [...watch];
     const chg = (w) => Q[w.symbol]?.changePct ?? -Infinity;
@@ -43,7 +47,7 @@ export function WatchlistScreen() {
   const active = (alerts || []).filter((a) => !a.triggered);
   return (
     <View style={{ flex: 1 }}>
-      <TopBar title="Watchlist" sub={`${watch.length} stocks · ${active.length} active alerts`} onReload={async () => { await Promise.all([load(), feed.reload(false)]); }} />
+      <TopBar title="Watchlist" sub={sel ? `${sel.size} selected` : `${watch.length} stocks · ${active.length} active alerts`} right={watch.length > 0 && <Pressable onPress={() => setSel(sel ? null : new Set())} hitSlop={8} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: sel ? C.blue : C.card, borderWidth: 1, borderColor: sel ? C.blue : C.grid }}><Text style={{ color: sel ? '#fff' : C.text, fontWeight: '700', fontSize: 13 }}>{sel ? 'Done' : 'Select'}</Text></Pressable>} onReload={async () => { await Promise.all([load(), feed.reload(false)]); }} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 30 }}>
         <LiveLabel st={st} at={at} />
         {!watch.length && (
@@ -62,8 +66,9 @@ export function WatchlistScreen() {
         {sorted.map((w, i) => {
           const q = Q[w.symbol];
           return (
-            <Appear key={w.symbol} index={i}><SwipeRow onDelete={() => removeNow(w)}>
-            <PressScale scaleTo={0.98} onPress={() => setPeek({ symbol: w.symbol, name: w.name, q })} onLongPress={() => openActions({ symbol: w.symbol, name: w.name, price: Q[w.symbol]?.price })} style={[styles.pick, { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 0 }]}>
+            <Appear key={w.symbol} index={i}>
+            <PressScale scaleTo={0.98} onPress={() => (sel ? toggleSel(w.symbol) : setPeek({ symbol: w.symbol, name: w.name, q }))} onLongPress={() => !sel && openActions({ symbol: w.symbol, name: w.name, price: Q[w.symbol]?.price, watchlist: true })} style={[styles.pick, { flexDirection: 'row', alignItems: 'center', gap: 10 }, sel?.has(w.symbol) && { borderColor: C.red, backgroundColor: C.red + '14' }]}>
+              {sel && <View style={{ width: 24, height: 24, borderRadius: 8, borderWidth: 2, borderColor: sel.has(w.symbol) ? C.red : C.muted, backgroundColor: sel.has(w.symbol) ? C.red : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{sel.has(w.symbol) && <Icon name="check" color="#fff" size={16} sw={3} />}</View>}
               <View style={{ flex: 1 }}>
                 <Text style={{ color: C.text, fontWeight: '800' }}>{w.symbol.replace(/\.(NS|BO)$/, '')}</Text>
                 <Text style={styles.small} numberOfLines={1}>{w.name}</Text>
@@ -80,41 +85,26 @@ export function WatchlistScreen() {
                 {q && Number.isFinite(q.high) && Number.isFinite(q.low) && <Text style={styles.small}>L {fmt(q.low)} · H {fmt(q.high)}</Text>}
               </View>
             </PressScale>
-            </SwipeRow></Appear>
+            </Appear>
           );
         })}
-        {watch.length > 0 && <Text style={[styles.small, { marginTop: 8 }]}>Swipe a stock left to remove it. Tap for a quick look, long-press for quick actions. Prices refresh every minute while the market is open (NSE official quotes, 1–3 min delay).</Text>}
+        {watch.length > 0 && <Text style={[styles.small, { marginTop: 8 }]}>Tap for a quick look. Long-press for quick actions, including Remove. Tap Select to remove several at once. Prices refresh every minute while the market is open (NSE official quotes, 1–3 min delay).</Text>}
         <Pressable onPress={() => openPage('alerts')} style={[styles.pick, { flexDirection: 'row', alignItems: 'center' }]}>
           <Text style={{ color: C.text, fontWeight: '700', flex: 1 }}>🔔 Price alerts ({active.length} active)</Text>
           <Text style={{ color: C.blue }}>Manage →</Text>
         </Pressable>
       </ScrollView>
+      {sel && (
+        <View style={{ flexDirection: 'row', gap: 10, padding: 12, marginHorizontal: 14, marginBottom: 6, borderRadius: 22, backgroundColor: C.bar, borderWidth: 1, borderColor: C.grid }}>
+          <Pressable onPress={() => setSel(sel.size === watch.length ? new Set() : new Set(watch.map((w) => w.symbol)))} style={{ flex: 1, paddingVertical: 12, borderRadius: 16, backgroundColor: C.card, alignItems: 'center' }}>
+            <Text style={{ color: C.text, fontWeight: '700' }}>{sel.size === watch.length ? 'Clear all' : 'Select all'}</Text>
+          </Pressable>
+          <Pressable disabled={!sel.size} onPress={removeSelected} style={{ flex: 1.4, paddingVertical: 12, borderRadius: 16, backgroundColor: sel.size ? C.red : C.card2, alignItems: 'center' }}>
+            <Text style={{ color: sel.size ? '#fff' : C.muted, fontWeight: '800' }}>Remove{sel.size ? ` (${sel.size})` : ''}</Text>
+          </Pressable>
+        </View>
+      )}
       <StockPeek item={peek} onClose={() => setPeek(null)} onOpen={(it) => { setPeek(null); run(it.symbol); }} />
-    </View>
-  );
-}
-
-/** Swipe left to reveal a red Delete button (built on React Native's own gesture tools) */
-function SwipeRow({ children, onDelete }) {
-  const x = useRef(new Animated.Value(0)).current;
-  const open = useRef(false);
-  const snap = (to) => { open.current = to !== 0; Animated.spring(x, { toValue: to, useNativeDriver: true, bounciness: 0 }).start(); };
-  const pan = useRef(PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
-    onPanResponderMove: (_, g) => x.setValue(Math.max(-140, Math.min(0, g.dx + (open.current ? -90 : 0)))),
-    onPanResponderRelease: (_, g) => {
-      const pos = g.dx + (open.current ? -90 : 0);
-      if (pos < -130) { Animated.timing(x, { toValue: -400, duration: 160, useNativeDriver: true }).start(() => onDelete()); }
-      else snap(pos < -45 ? -90 : 0);
-    },
-    onPanResponderTerminate: () => snap(0),
-  })).current;
-  return (
-    <View style={{ marginTop: 8 }}>
-      <Pressable onPress={onDelete} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 90, backgroundColor: C.red, borderRadius: 12, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ color: '#fff', fontWeight: '800' }}>Delete</Text>
-      </Pressable>
-      <Animated.View style={{ transform: [{ translateX: x }] }} {...pan.panHandlers}>{children}</Animated.View>
     </View>
   );
 }
