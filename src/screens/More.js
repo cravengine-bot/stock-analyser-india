@@ -8,7 +8,7 @@ import { Icon } from '../components/Icons';
 import { fetchDaily, googleNews } from '../engine/data';
 import { marketStatus, NSE_HOLIDAYS, SPECIAL_SESSIONS } from '../engine/holidays';
 import { fetchQuotes } from '../engine/quotes';
-import { setUpstoxTokenCache, testUpstoxToken, UPSTOX_TOKEN_KEY } from '../engine/upstox';
+import { setUpstoxTokenCache, testUpstoxToken, upstoxOptionChain, UPSTOX_TOKEN_KEY } from '../engine/upstox';
 import { charges, freshAccount, PAPER_START, useStored } from '../store';
 import { C, dayName, fmt, inr, signed, tone } from '../theme';
 import { NewListings, TrackCard } from './Setups';
@@ -281,6 +281,8 @@ function FoPage({ onBack }) {
             {P.reading && <Text style={[styles.small, { marginTop: 4 }]}>{P.reading}. FII index-futures positioning is a widely watched gauge of foreign money's short-term view.</Text>}
           </Card>
         )}
+        <LiveChain name="NIFTY" ukey="NSE_INDEX|Nifty 50" expiry="current_week" />
+        <LiveChain name="BANKNIFTY" ukey="NSE_INDEX|Nifty Bank" expiry="current_month" />
         {['NIFTY', 'BANKNIFTY', 'FINNIFTY'].filter(idx).map((k) => (
           <Card key={k} title={`${k} options (expiry ${idx(k).exp || ''})`}>
             <Row k="Put/Call ratio (OI)" v={`${idx(k).pcr}`} color={idx(k).pcr > 1.2 ? C.green : idx(k).pcr < 0.7 ? C.red : C.text} />
@@ -295,9 +297,49 @@ function FoPage({ onBack }) {
             {top(b).map(([s, v]) => <Pressable key={s} onPress={() => run(`${s}.NS`)}><Row k={s} v={`OI ${signed(v.oi)} · PCR ${v.pcr ?? '—'}`} color={col} /></Pressable>)}
           </Card>
         ))}
-        <Text style={styles.small}>Source: NSE's official end-of-day F&O bhavcopy and participant-wise open interest files. Updated once a day with the morning scan.</Text>
+        <Text style={styles.small}>Source: NSE's official end-of-day F&O bhavcopy and participant-wise open interest files. Updated once a day with the morning scan. Live chains above come from Upstox.</Text>
       </ScrollView>
     </View>
+  );
+}
+
+// Live option chain from Upstox (shown only when a token is saved); refreshes every minute while the market is open
+function LiveChain({ name, ukey, expiry }) {
+  const [token] = useStored(UPSTOX_TOKEN_KEY, null);
+  const [d, setD] = useState(null), [err, setErr] = useState(null);
+  const load = useCallback(async () => {
+    try { setD(await upstoxOptionChain(ukey, expiry)); setErr(null); } catch (e) { setErr(e.message); }
+  }, [ukey, expiry]);
+  useEffect(() => { if (token) load(); }, [token, load]);
+  useEffect(() => { if (!token) return; const t = setInterval(() => marketStatus().state === 'open' && load(), 60e3); return () => clearInterval(t); }, [token, load]);
+  if (!token) return null;
+  return (
+    <Card title={`${name} live option chain${d ? ` · expiry ${dayName(d.expiry)}` : ''}`}>
+      {err && <Text style={[styles.small, { color: C.red }]}>Upstox: {err}</Text>}
+      {!d && !err && <Text style={styles.muted}>Loading from Upstox…</Text>}
+      {d && (
+        <>
+          <Row k="Spot" v={fmt(d.spot)} />
+          <Row k="Put/Call ratio (OI)" v={`${d.pcr}`} color={d.pcr > 1.2 ? C.green : d.pcr < 0.7 ? C.red : C.text} />
+          <Row k="Max pain" v={fmt(d.maxPain, 0)} />
+          <Row k="Biggest put OI (support)" v={fmt(d.putWall, 0)} color={C.green} />
+          <Row k="Biggest call OI (resistance)" v={fmt(d.callWall, 0)} color={C.red} />
+          <View style={{ flexDirection: 'row', marginTop: 8 }}>
+            {['Call OI chg', 'Call ₹', 'Strike', 'Put ₹', 'Put OI chg'].map((h) => <Text key={h} style={[styles.small, { flex: 1, textAlign: 'center' }]}>{h}</Text>)}
+          </View>
+          {d.near.map((x) => (
+            <View key={x.k} style={{ flexDirection: 'row', paddingVertical: 2, backgroundColor: x.k === d.atm ? C.card2 : 'transparent' }}>
+              <Text style={{ flex: 1, textAlign: 'center', fontSize: 12, color: tone(x.cChg) }}>{(x.cChg / 1e5).toFixed(1)}L</Text>
+              <Text style={{ flex: 1, textAlign: 'center', fontSize: 12, color: C.text }}>{fmt(x.cLtp, 1)}</Text>
+              <Text style={{ flex: 1, textAlign: 'center', fontSize: 12, color: C.text, fontWeight: '700' }}>{x.k}</Text>
+              <Text style={{ flex: 1, textAlign: 'center', fontSize: 12, color: C.text }}>{fmt(x.pLtp, 1)}</Text>
+              <Text style={{ flex: 1, textAlign: 'center', fontSize: 12, color: tone(x.pChg) }}>{(x.pChg / 1e5).toFixed(1)}L</Text>
+            </View>
+          ))}
+          <Text style={[styles.small, { marginTop: 6 }]}>Live from Upstox · updated {new Date(d.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} · refreshes every minute while the market is open.</Text>
+        </>
+      )}
+    </Card>
   );
 }
 
