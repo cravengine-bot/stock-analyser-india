@@ -93,3 +93,14 @@ export async function upstoxOptionChain(underlying, expiry = 'current_week') {
     callWall: top('cOi'), putWall: top('pOi'), atm, near: strikes.slice(Math.max(0, i - 4), i + 5), at: Date.now(),
   };
 }
+
+const SECTOR_INDICES = ['Nifty Bank', 'Nifty IT', 'Nifty Auto', 'Nifty Pharma', 'Nifty FMCG', 'Nifty Metal', 'Nifty Energy', 'Nifty Realty', 'Nifty PSU Bank', 'Nifty Fin Service', 'Nifty Media', 'Nifty Infra', 'Nifty Healthcare', 'Nifty Consr Durbl'];
+/** Live sector index moves for the Home heatmap. Returns null when no token is set. */
+export async function upstoxSectors() {
+  const t = await upstoxToken();
+  if (!t) return null;
+  const data = await get(`/v2/market-quote/quotes?instrument_key=${encodeURIComponent(SECTOR_INDICES.map((n) => `NSE_INDEX|${n}`).join(','))}`, t);
+  return Object.values(data || {}).filter((d) => isFinite(d.last_price) && d.last_price !== d.net_change)
+    .map((d) => ({ name: (d.symbol || d.instrument_token.split('|')[1]).replace(/^Nifty /i, ''), pct: Math.round((d.net_change / (d.last_price - d.net_change)) * 10000) / 100 }))
+    .sort((a, b) => b.pct - a.pct);
+}
