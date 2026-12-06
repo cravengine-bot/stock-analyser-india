@@ -1,5 +1,9 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '5.0.2': [
+    'Watchlist: swipe-to-delete is gone. Tap Select at the top, tick the stocks you want, then tap Remove (or Select all).',
+    'Long-press a watchlist stock and choose Remove from watchlist to delete just that one.',
+  ],
   '5.0.1': [
     'Smoother stock pages: the price card now shrinks and grows gradually with your scroll, fading into the slim price bar instead of snapping.',
   ],
