@@ -1,5 +1,9 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '5.0.3': [
+    'Stock pages: no more blinking while you scroll. The price card now glides up into the slim bar without the page redrawing.',
+    'Vibration only happens when you actually tap to open something, not when your finger touches a stock while scrolling.',
+  ],
   '5.0.2': [
     'Watchlist: swipe-to-delete is gone. Tap Select at the top, tick the stocks you want, then tap Remove (or Select all).',
     'Long-press a watchlist stock and choose Remove from watchlist to delete just that one.',
