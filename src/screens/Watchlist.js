@@ -9,7 +9,7 @@ import { Badge, Card, LiveLabel, styles } from './Stock';
 import { Appear, PressScale, PricePulse } from '../components/Motion';
 
 export function WatchlistScreen() {
-  const { watch, saveWatch, run, openMenu, openPage, feed } = useApp();
+  const { watch, saveWatch, run, openPage, feed } = useApp();
   const [alerts] = useStored('alerts', []);
   const [sort, setSort] = useState('added');
   const [Q, setQ] = useState({}), [loading, setLoading] = useState(false), [at, setAt] = useState(null), [st, setSt] = useState(marketStatus());
@@ -41,7 +41,7 @@ export function WatchlistScreen() {
   const active = (alerts || []).filter((a) => !a.triggered);
   return (
     <View style={{ flex: 1 }}>
-      <TopBar title="Watchlist" onMenu={openMenu} sub={`${watch.length} stocks · ${active.length} active alerts`} onReload={async () => { await Promise.all([load(), feed.reload(false)]); }} />
+      <TopBar title="Watchlist" sub={`${watch.length} stocks · ${active.length} active alerts`} onReload={async () => { await Promise.all([load(), feed.reload(false)]); }} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 30 }}>
         <LiveLabel st={st} at={at} />
         {!watch.length && (

@@ -1,18 +1,18 @@
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, BackHandler, Keyboard, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Animated, AppState, BackHandler, Keyboard, Pressable, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { checkAlerts, registerAlertTask, setupNotifications } from './src/alerts';
 import { Icon } from './src/components/Icons';
 import { Screen, TabPop } from './src/components/Motion';
-import { APP_NAME, APP_TAGLINE, Logo, LogoLoader } from './src/components/Logo';
+import { APP_NAME, LogoLoader } from './src/components/Logo';
 import { analyse } from './src/engine/analyse';
 import { fetchMarketData, fetchMorningPicks } from './src/engine/daily';
 import { marketStatus } from './src/engine/holidays';
 import { applyCues, commoditySnapshot, liveCues } from './src/engine/morning';
 import { nseDashboard } from './src/engine/nse';
 import { HomeScreen } from './src/screens/Home';
-import { MoreScreen, MENU } from './src/screens/More';
+import { MoreScreen } from './src/screens/More';
 import { SearchScreen } from './src/screens/Search';
 import { SetupsScreen } from './src/screens/Setups';
 import { Result, styles } from './src/screens/Stock';
@@ -95,7 +95,6 @@ function Main() {
   const [stock, setStock] = useState(null); // { A, ctx }
   const [busy, setBusy] = useState(null), [err, setErr] = useState(null);
   const [stockTab, setStockTab] = useState('Overview');
-  const [menu, setMenu] = useState(false);
   const [alertFor, setAlertFor] = useState(null), [paperFor, setPaperFor] = useState(null);
   const [watch, saveWatch] = useStored('watchlist', []);
   const [recent, saveRecent] = useStored('recent', []);
@@ -139,7 +138,6 @@ function Main() {
 
   const back = useCallback(() => {
     if (busy) { reqId.current++; setBusy(null); return true; }
-    if (menu) { setMenu(false); return true; }
     if (stock) { setStock(null); return true; }
     if (page) { setPage(null); return true; }
     if (tab !== 'home') { setTab('home'); return true; }
@@ -149,7 +147,7 @@ function Main() {
       { text: 'Quit', style: 'destructive', onPress: () => BackHandler.exitApp() },
     ], { cancelable: true });
     return true;
-  }, [busy, menu, stock, page, tab]);
+  }, [busy, stock, page, tab]);
   useEffect(() => { const s = BackHandler.addEventListener('hardwareBackPress', back); return () => s.remove(); }, [back]);
 
   const isWatched = (sym) => (watch || []).some((x) => x.symbol === sym);
@@ -157,8 +155,8 @@ function Main() {
     run, feed, watch: watch || [], saveWatch, recent: recent || [], clearRecent: () => saveRecent([]), isWatched,
     toggleWatch: (item) => toggleWatch(saveWatch, item),
     openAlert: (a) => setAlertFor(a), openPaper: (p) => setPaperFor(p),
-    openPage: (p) => { setStock(null); setPage(p); setTab('more'); setMenu(false); },
-    openMenu: () => setMenu(true), goTab: (t) => { setStock(null); setPage(null); setTab(t); },
+    openPage: (p) => { setStock(null); setPage(p); setTab('more'); },
+    goTab: (t) => { setStock(null); setPage(null); setTab(t); },
   };
   // Emulator smoke test (only in test builds made with EXPO_PUBLIC_AUTOTEST=1): visit every main screen,
   // open a new listing (short history) and a large stock, flip through every stock tab, then report.
@@ -217,7 +215,6 @@ function Main() {
           )}
         </View>
         <BottomBar tab={stock ? null : tab} onTab={(t) => { reqId.current++; setBusy(null); setStock(null); if (t === 'more') setPage(null); setTab(t); }} />
-        <MenuDrawer open={menu} onClose={() => setMenu(false)} onPick={(p) => ctx.openPage(p)} />
         <AlertSheet target={alertFor} onClose={() => setAlertFor(null)} />
         <PaperSheet target={paperFor} onClose={() => setPaperFor(null)} />
         {!process.env.EXPO_PUBLIC_AUTOTEST && <WhatsNew />}
@@ -228,46 +225,31 @@ function Main() {
 
 function BottomBar({ tab, onTab }) {
   const ins = useSafeAreaInsets();
+  const [w, setW] = useState(0);
+  const idx = NAV.findIndex(([k]) => k === tab);
+  const x = useRef(new Animated.Value(0)).current, vis = useRef(new Animated.Value(idx >= 0 ? 1 : 0)).current;
+  const PAD = 6, tabW = w ? (w - PAD * 2) / NAV.length : 0;
+  useEffect(() => {
+    if (idx >= 0 && tabW) Animated.spring(x, { toValue: idx * tabW, speed: 16, bounciness: 7, useNativeDriver: true }).start();
+    Animated.timing(vis, { toValue: idx >= 0 ? 1 : 0, duration: 180, useNativeDriver: true }).start();
+  }, [idx, tabW]);
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: C.bar, borderWidth: 1, borderColor: C.grid, borderRadius: 26, marginHorizontal: 12, marginBottom: Math.max(ins.bottom, 10), marginTop: 4, paddingVertical: 8,
-      elevation: 12, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 6 } }}>
+    <View onLayout={(e) => setW(e.nativeEvent.layout.width)}
+      style={{ flexDirection: 'row', backgroundColor: C.bar, borderWidth: 1, borderColor: C.grid, borderRadius: 28, marginHorizontal: 14, marginBottom: Math.max(ins.bottom, 10), marginTop: 4, padding: PAD,
+        elevation: 14, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } }}>
+      {tabW > 0 && (
+        <Animated.View pointerEvents="none" style={{ position: 'absolute', top: PAD, bottom: PAD, left: PAD, width: tabW, borderRadius: 22, backgroundColor: C.blue + '2e',
+          borderWidth: 1, borderColor: C.blue + '55', opacity: vis, transform: [{ translateX: x }] }} />
+      )}
       {NAV.map(([k, label, icon]) => {
         const on = tab === k;
         return (
-          <Pressable key={k} onPress={() => onTab(k)} style={{ flex: 1, alignItems: 'center', gap: 2 }}>
-            <TabPop on={on}><View style={{ paddingHorizontal: 16, paddingVertical: 5, borderRadius: 16, backgroundColor: on ? C.blue + '26' : 'transparent' }}><Icon name={icon} color={on ? C.blue : C.muted} size={22} /></View></TabPop>
-            <Text style={{ color: on ? C.text : C.muted, fontSize: 10.5, fontWeight: on ? '800' : '500' }}>{label}</Text>
+          <Pressable key={k} onPress={() => onTab(k)} style={{ flex: 1, alignItems: 'center', paddingVertical: 7, gap: 3 }}>
+            <TabPop on={on}><Icon name={icon} color={on ? C.blue : C.muted} size={22} /></TabPop>
+            <Text style={{ color: on ? C.blue : C.muted, fontSize: 10.5, fontWeight: on ? '800' : '500' }}>{label}</Text>
           </Pressable>
         );
       })}
     </View>
-  );
-}
-
-function MenuDrawer({ open, onClose, onPick }) {
-  const ins = useSafeAreaInsets();
-  return (
-    <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
-      <Screen k={String(open)} from="left">
-      <View style={{ flex: 1, flexDirection: 'row' }}>
-        <View style={{ width: '80%', backgroundColor: C.bar, paddingTop: ins.top + 16, paddingHorizontal: 18, borderTopRightRadius: 28, borderBottomRightRadius: 28, borderRightWidth: 1, borderColor: C.grid }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-            <Logo size={44} />
-            <View><Text style={{ color: C.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.5 }}>{APP_NAME}</Text>
-            <Text style={styles.small}>{APP_TAGLINE} · not investment advice</Text></View>
-          </View>
-          <ScrollView>
-            {MENU.map(([k, label, icon, sub]) => (
-              <Pressable key={k} onPress={() => onPick(k)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderColor: C.grid }}>
-                <Icon name={icon} color={C.blue} />
-                <View style={{ flex: 1 }}><Text style={{ color: C.text, fontWeight: '700' }}>{label}</Text><Text style={styles.small}>{sub}</Text></View>
-              </Pressable>
-            ))}
-          </ScrollView>
-        </View>
-        <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' }} onPress={onClose} />
-      </View>
-      </Screen>
-    </Modal>
   );
 }

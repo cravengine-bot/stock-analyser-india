@@ -1,5 +1,12 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '4.7.0': [
+    'Cleaner navigation: the ☰ menu is gone. Everything is in More on the bottom bar, and the Arth logo sits at the top of each main page.',
+    'The bottom bar has a rounded highlight that slides to the tab you pick and fits neatly inside the bar.',
+    'New reload button: a soft tile with a refresh icon that spins while syncing and flips to a green tick.',
+    'Stock pages: swipe left or right to move between Overview, Levels, Chart and the other sections. Dots show where you are.',
+    'New glowing cards for Nifty on Home and for the price on stock pages, with ▲/▼ change badges.',
+  ],
   '4.6.0': [
     'Meet Arth: the app has a new name, a new logo and a fully refreshed 2026 look.',
     'New colours: deep ink background, soft indigo highlights, mint for gains and coral for losses. Light mode got the same refresh.',

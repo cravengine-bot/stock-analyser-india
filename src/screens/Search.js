@@ -11,7 +11,7 @@ import { Badge, Card, Chips, POPULAR, Row, styles } from './Stock';
 const POPULAR_ETF = ['NIFTYBEES', 'BANKBEES', 'GOLDBEES', 'SILVERBEES', 'JUNIORBEES', 'ITBEES', 'MON100', 'LIQUIDBEES'];
 
 export function SearchScreen() {
-  const { run, recent, clearRecent, feed, openMenu } = useApp();
+  const { run, recent, clearRecent, feed } = useApp();
   const [mode, setMode] = useState('stocks');
   const [q, setQ] = useState('');
   const [res, setRes] = useState([]), [busy, setBusy] = useState(false), [fund, setFund] = useState(null), [fErr, setFErr] = useState(null);
@@ -55,7 +55,7 @@ export function SearchScreen() {
   };
   return (
     <View style={{ flex: 1 }}>
-      <TopBar title="Search" onMenu={openMenu} />
+      <TopBar title="Search" />
       <View style={{ flexDirection: 'row', marginHorizontal: 16, backgroundColor: C.card, borderRadius: 10, padding: 3 }}>
         {[['stocks', 'Stocks & ETFs'], ['funds', 'Mutual funds']].map(([k, l]) => (
           <Pressable key={k} onPress={() => { setMode(k); setRes([]); }} style={{ flex: 1, paddingVertical: 8, borderRadius: 8, backgroundColor: mode === k ? C.blue : 'transparent', alignItems: 'center' }}>

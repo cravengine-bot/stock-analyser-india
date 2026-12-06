@@ -7,6 +7,7 @@ import { upstoxSectors } from '../engine/upstox';
 import { CUE_SYMBOLS } from '../engine/morning';
 import { C, dayName, fmt, inr, signed, tone } from '../theme';
 import { Shimmer } from '../components/Motion';
+import { Hero } from '../components/Logo';
 import { Card, heat, LiveLabel, PickCard, Row, styles } from './Stock';
 
 export const scanLine = (D) => {
@@ -16,7 +17,7 @@ export const scanLine = (D) => {
 };
 
 export function HomeScreen() {
-  const { feed, run, openMenu, goTab, openPage } = useApp();
+  const { feed, run, goTab, openPage } = useApp();
   const { D, N, M: MD, cues, coms, loading, updated, st, rawErr, reload } = feed;
   const { width } = useWindowDimensions();
   const M = D?.market, mood = N?.mood || M?.mood;
@@ -36,7 +37,7 @@ export function HomeScreen() {
   const hol = upcomingHolidays(todayIst, 2);
   return (
     <View style={{ flex: 1 }}>
-      <TopBar title="Markets" onMenu={openMenu} right={<Pressable onPress={() => goTab('search')} hitSlop={10}><Icon name="search" /></Pressable>} />
+      <TopBar title="Markets" right={<Pressable onPress={() => goTab('search')} hitSlop={10}><Icon name="search" /></Pressable>} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 30 }}>
         <LiveLabel st={st} at={updated} />
         <Countdown />
@@ -45,17 +46,29 @@ export function HomeScreen() {
         {!D && loading && !rawErr && <Shimmer rows={4} />}
         {rawErr && <Card style={{ marginTop: 8 }}><Text style={styles.muted}>Morning setups unavailable: {rawErr}</Text></Card>}
 
-        {mood?.benchmarks && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10, flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
-            {Object.entries(mood.benchmarks).map(([k, v]) => (
-              <View key={k} style={[styles.mini, { minWidth: 110, paddingVertical: 8 }]}>
-                <Text style={styles.small}>{k.replace('NIFTY ', 'Nifty ')}</Text>
-                <Text style={{ color: C.text, fontWeight: '800' }}>{fmt(v.close, 0)}</Text>
-                <Text style={{ color: tone(v.change_pct), fontWeight: '700', fontSize: 12 }}>{signed(v.change_pct)}</Text>
+        {mood?.benchmarks && (() => {
+          const E = Object.entries(mood.benchmarks), [k0, v0] = E[0];
+          return (
+            <Hero tone={v0.change_pct >= 0 ? 'up' : 'down'} style={{ marginTop: 12 }}>
+              <Text style={{ color: C.muted, fontSize: 12, fontWeight: '700', letterSpacing: 1 }}>{k0.replace('NIFTY ', 'NIFTY ').toUpperCase()}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10, marginTop: 2 }}>
+                <Text style={{ color: C.text, fontSize: 38, fontWeight: '800', letterSpacing: -1.2 }}>{fmt(v0.close, 0)}</Text>
+                <View style={{ backgroundColor: tone(v0.change_pct) + '26', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
+                  <Text style={{ color: tone(v0.change_pct), fontWeight: '800' }}>{v0.change_pct >= 0 ? '▲' : '▼'} {signed(v0.change_pct)}</Text>
+                </View>
               </View>
-            ))}
-          </ScrollView>
-        )}
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+                {E.slice(1).map(([k, v]) => (
+                  <View key={k} style={{ flex: 1, backgroundColor: C.bg + 'aa', borderRadius: 14, padding: 10 }}>
+                    <Text style={styles.small}>{k.replace('NIFTY ', 'Nifty ')}</Text>
+                    <Text style={{ color: C.text, fontWeight: '800', fontSize: 15 }}>{fmt(v.close, 0)}</Text>
+                    <Text style={{ color: tone(v.change_pct), fontWeight: '700', fontSize: 12 }}>{signed(v.change_pct)}</Text>
+                  </View>
+                ))}
+              </View>
+            </Hero>
+          );
+        })()}
 
         {(M || mood) && (
           <Card title="Market mood" style={{ marginTop: 12 }}>
