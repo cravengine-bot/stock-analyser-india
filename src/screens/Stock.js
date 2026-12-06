@@ -1,9 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Share, Keyboard, Linking, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Share, Keyboard, Animated, Easing, Linking, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { marketStatus } from '../engine/holidays';
 import { fetchQuote } from '../engine/quotes';
-import { Appear, PressScale, PricePulse, Screen as ScreenFade } from '../components/Motion';
+import { Appear, PressScale, PricePulse } from '../components/Motion';
 import { Icon } from '../components/Icons';
 import { Hero } from '../components/Logo';
 import { LineChart, RangeBars, ScoreBar } from '../components/Charts';
@@ -165,11 +165,43 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
   const tabNow = useRef(tab); tabNow.current = tab;
   const step = (d) => { const i = tabs.indexOf(tabNow.current), n = tabs[i + d]; if (n) setTab(n); };
   useEffect(() => { const x = chipX.current[tab]; if (x != null) tabRef.current?.scrollTo({ x: Math.max(0, x - 40), animated: true }); }, [tab]);
+  // The content follows your finger; past a third of the way (or a quick flick) it slides out and the next
+  // section slides in from the side you swiped from. While swiping, vertical scrolling is locked.
+  const slide = useRef(new Animated.Value(0)).current;
+  const [lockY, setLockY] = useState(false);
+  const busy = useRef(false);
+  const horizontal = (g) => Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.8;
   const swipe = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 24 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
-    onPanResponderRelease: (_, g) => { if (g.dx < -60) step(1); else if (g.dx > 60) step(-1); },
-    onPanResponderTerminationRequest: () => true,
-  }), [tabs.join()]);
+    // Capture clear sideways drags before the vertical list sees them (bubble only on Chart, so the crosshair still works)
+    onMoveShouldSetPanResponderCapture: (_, g) => tabNow.current !== 'Chart' && !busy.current && horizontal(g),
+    onMoveShouldSetPanResponder: (_, g) => !busy.current && horizontal(g),
+    onPanResponderGrant: () => setLockY(true),
+    onPanResponderMove: (_, g) => {
+      const i = tabs.indexOf(tabNow.current), edge = (g.dx > 0 && i === 0) || (g.dx < 0 && i === tabs.length - 1);
+      slide.setValue(edge ? g.dx * 0.25 : g.dx);
+    },
+    onPanResponderRelease: (_, g) => {
+      const i = tabs.indexOf(tabNow.current), d = g.dx < 0 ? 1 : -1, n = tabs[i + d];
+      const go = n && (Math.abs(g.dx) > width * 0.3 || Math.abs(g.vx) > 0.6);
+      if (!go) { Animated.spring(slide, { toValue: 0, speed: 20, bounciness: 6, useNativeDriver: true }).start(() => setLockY(false)); return; }
+      busy.current = true;
+      Animated.timing(slide, { toValue: -d * width, duration: 160, easing: Easing.in(Easing.quad), useNativeDriver: true }).start(() => {
+        setTab(n);
+        slide.setValue(d * width);
+        Animated.spring(slide, { toValue: 0, speed: 16, bounciness: 4, useNativeDriver: true }).start(() => { busy.current = false; setLockY(false); });
+      });
+    },
+    onPanResponderTerminate: () => { Animated.spring(slide, { toValue: 0, useNativeDriver: true }).start(() => setLockY(false)); },
+    onPanResponderTerminationRequest: () => false,
+  }), [tabs.join(), width]);
+  // Tapping a chip slides the new section in from the matching side too
+  const prevTab = useRef(tab);
+  useEffect(() => {
+    const a = tabs.indexOf(prevTab.current), b = tabs.indexOf(tab); prevTab.current = tab;
+    if (busy.current || a < 0 || b < 0 || a === b) return;
+    slide.setValue((b > a ? 1 : -1) * width * 0.6);
+    Animated.spring(slide, { toValue: 0, speed: 16, bounciness: 4, useNativeDriver: true }).start();
+  }, [tab]);
   return (
     <View style={{ flex: 1 }}>
       <Hero tone={chg >= 0 ? 'up' : 'down'} style={{ marginHorizontal: 16, marginTop: 2 }}>
@@ -201,9 +233,10 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 5, marginBottom: 2 }}>
         {tabs.map((t) => <View key={t} style={{ width: tab === t ? 16 : 5, height: 5, borderRadius: 3, backgroundColor: tab === t ? C.blue : C.grid }} />)}
       </View>
-      <View style={{ flex: 1 }} {...swipe.panHandlers}>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 40 }}>
-        <ScreenFade k={tab} style={{ flex: 0 }}>
+      <View style={{ flex: 1, overflow: 'hidden' }} {...swipe.panHandlers}>
+      <Animated.View style={{ flex: 1, transform: [{ translateX: slide }], opacity: slide.interpolate({ inputRange: [-width, 0, width], outputRange: [0.4, 1, 0.4], extrapolate: 'clamp' }) }}>
+      <ScrollView key={tab} scrollEnabled={!lockY} contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 40 }}>
+        <View>
         {tab === 'Overview' && <Overview A={A} W={W} morning={ctx.morning} />}
         {tab === 'Levels' && <LevelsTab R={R} A={A} W={W} morning={ctx.morning} />}
         {tab === 'Chart' && <ChartTab A={A} W={W} />}
@@ -213,9 +246,10 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
         {tab === 'Fundamentals' && <FundTab A={A} />}
         {tab === 'Risk' && <RiskTab A={A} W={W} />}
         {tab === 'Data' && <DataTab A={A} />}
-        </ScreenFade>
+        </View>
         <Text style={[styles.small, { marginTop: 8 }]}>Full analysis at {A.asOf.toLocaleTimeString('en-IN')} · price refreshes every minute while the market is open · tap ↻ to re-run everything · swipe left or right to change section · Not investment advice.</Text>
       </ScrollView>
+      </Animated.View>
       </View>
     </View>
   );

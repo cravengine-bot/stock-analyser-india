@@ -1,5 +1,9 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '4.7.1': [
+    'Smoother swiping on stock pages: the page no longer jumps up and down while you swipe sideways.',
+    'The section now follows your finger and the next one slides in from the side you swipe from. Tapping a section slides it in too.',
+  ],
   '4.7.0': [
     'Cleaner navigation: the ☰ menu is gone. Everything is in More on the bottom bar, and the Arth logo sits at the top of each main page.',
     'The bottom bar has a rounded highlight that slides to the tab you pick and fits neatly inside the bar.',
