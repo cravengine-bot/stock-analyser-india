@@ -1,5 +1,8 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '5.0.1': [
+    'Smoother stock pages: the price card now shrinks and grows gradually with your scroll, fading into the slim price bar instead of snapping.',
+  ],
   '5.0.0': [
     'Haptics: a light vibration when you tap the bottom bar, press buttons and cards, star a stock, or a reload finishes.',
     'App lock: More → App lock asks for your fingerprint or screen lock whenever Arth opens.',
