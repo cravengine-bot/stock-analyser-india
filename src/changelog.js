@@ -1,5 +1,13 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '4.8.0': [
+    'Better loading screens: skeleton cards with a soft shine, a splash where the market line draws itself, and orbiting dots around the logo while a stock is analysed.',
+    'Home now greets you (Good morning 👋) with a market mood chip, plus a "Today in 30 seconds" card: Nifty direction, stocks up vs down, top gainer and loser, and how many setups passed.',
+    'Appearance: a new Auto option follows your phone\'s dark or light setting.',
+    'Friendlier error screens with a Try again button.',
+    'Setups: swipe left or right to move between Intraday, Swing and New listings.',
+    'Paper trading: confetti 🎉 when a trade closes at its target or in profit.',
+  ],
   '4.7.1': [
     'Smoother swiping on stock pages: the page no longer jumps up and down while you swipe sideways.',
     'The section now follows your finger and the next one slides in from the side you swipe from. Tapping a section slides it in too.',

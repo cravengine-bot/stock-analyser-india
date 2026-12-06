@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Animated, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { TopBar, useApp } from '../appctx';
 import { C, dayName, fmt, inr, signed } from '../theme';
 import { scanLine } from './Home';
-import { Shimmer } from '../components/Motion';
+import { EmptyState, Shimmer, useSwipeTabs } from '../components/Motion';
 import { Badge, Card, LiveLabel, PickCard, QualityTag, Row, showScoreGuide, sideColor, styles } from './Stock';
 
 const SEG = [['intraday', 'Intraday'], ['swing', 'Swing'], ['new', 'New listings']];
@@ -15,6 +15,8 @@ export function SetupsScreen() {
   const [group, setGroup] = useState('best');
   const [side, setSide] = useState('BUY');
   const groups = D?.priceGroups || [];
+  const { width } = useWindowDimensions();
+  const sw = useSwipeTabs(SEG.map(([k]) => k), seg, setSeg, width);
   const list = !D ? [] : seg === 'intraday'
     ? (side === 'BUY' ? (group === 'best' ? D.intraday.longs : D.intraday.groups?.[group] || []) : (group === 'best' ? D.intraday.shorts || [] : D.intraday.shortGroups?.[group] || []))
     : seg === 'swing' ? (group === 'best' ? D.swing : D.swingGroups?.[group] || []) : [];
@@ -37,9 +39,11 @@ export function SetupsScreen() {
           ))}
         </ScrollView>
       )}
-      <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 8, paddingBottom: 30 }}>
+      <View style={{ flex: 1, overflow: 'hidden' }} {...sw.panHandlers}>
+      <Animated.View style={sw.style}>
+      <ScrollView scrollEnabled={!sw.lockY} contentContainerStyle={{ padding: 16, paddingTop: 8, paddingBottom: 30 }}>
         <LiveLabel st={st} at={updated} />
-        {!D && (loading ? <Shimmer rows={5} height={88} /> : <Text style={[styles.muted, { marginTop: 10 }]}>Setups unavailable right now.</Text>)}
+        {!D && (loading ? <Shimmer rows={5} height={88} /> : <EmptyState icon="setups" tone="error" title="Setups unavailable right now" text="Check your internet and try again." action="Try again" onAction={() => reload(true)} />)}
         {D && seg === 'intraday' && (
           <>
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
@@ -66,6 +70,8 @@ export function SetupsScreen() {
         <Pressable onPress={showScoreGuide}><Text style={{ color: C.blue, fontSize: 12, marginTop: 10 }}>ⓘ How the quality score works</Text></Pressable>
         {D && <Text style={[styles.small, { marginTop: 8 }]}>{D.method}</Text>}
       </ScrollView>
+      </Animated.View>
+      </View>
     </View>
   );
 }

@@ -6,6 +6,7 @@ import { searchSymbols } from '../engine/data';
 import { analyseFund, searchFunds } from '../engine/funds';
 import { C, dayName, fmt, inr, signed, tone } from '../theme';
 import { LogoLoader } from '../components/Logo';
+import { EmptyState } from '../components/Motion';
 import { Badge, Card, Chips, POPULAR, Row, styles } from './Stock';
 
 const POPULAR_ETF = ['NIFTYBEES', 'BANKBEES', 'GOLDBEES', 'SILVERBEES', 'JUNIORBEES', 'ITBEES', 'MON100', 'LIQUIDBEES'];
@@ -70,7 +71,7 @@ export function SearchScreen() {
       </View>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 30 }} keyboardShouldPersistTaps="handled">
         {busy && <ActivityIndicator color={C.blue} />}
-        {fErr && <Text style={styles.err}>{fErr}</Text>}
+        {fErr && <EmptyState icon="search" tone="error" title="Couldn't open that fund" text={fErr} />}
         {res.map((s) => mode === 'stocks' ? (
           <Pressable key={s.symbol} onPress={() => run(s.symbol)} style={styles.sug}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>

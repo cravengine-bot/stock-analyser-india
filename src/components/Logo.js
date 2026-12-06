@@ -25,6 +25,27 @@ export function Logo({ size = 64 }) {
   );
 }
 
+/** A soft rising market line with a glow underneath (decorative, fixed coordinates) */
+export function ChartLine({ width = 200, height = 46 }) {
+  return (
+    <Svg width={width} height={height} viewBox="0 0 200 46">
+      <Defs>
+        <LinearGradient id="clFill" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#34d3a0" stopOpacity="0.35" />
+          <Stop offset="1" stopColor="#34d3a0" stopOpacity="0" />
+        </LinearGradient>
+        <LinearGradient id="clLine" x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0" stopColor="#7c8cff" />
+          <Stop offset="1" stopColor="#34d3a0" />
+        </LinearGradient>
+      </Defs>
+      <Path d="M2 38 L28 30 L48 34 L72 22 L96 27 L122 14 L146 19 L172 8 L198 4 L198 46 L2 46 Z" fill="url(#clFill)" />
+      <Path d="M2 38 L28 30 L48 34 L72 22 L96 27 L122 14 L146 19 L172 8 L198 4" stroke="url(#clLine)" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <Circle cx="198" cy="4" r="3.5" fill="#34d3a0" />
+    </Svg>
+  );
+}
+
 /** Logo with a spinning gradient-coloured ring and a soft breathing glow: used for every big loading state */
 export function LogoLoader({ size = 72, label, sub }) {
   const spin = useRef(new Animated.Value(0)).current, breathe = useRef(new Animated.Value(0)).current;
@@ -47,11 +68,21 @@ export function LogoLoader({ size = 72, label, sub }) {
         <Animated.View style={{ position: 'absolute', width: ring, height: ring, borderRadius: ring / 2, borderWidth: 3,
           borderColor: 'transparent', borderTopColor: C.blue, borderRightColor: C.green,
           transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }} />
+        <Animated.View style={{ position: 'absolute', width: ring + 30, height: ring + 30, transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['360deg', '0deg'] }) }] }}>
+          <View style={{ position: 'absolute', top: 0, left: (ring + 30) / 2 - 4, width: 8, height: 8, borderRadius: 4, backgroundColor: C.green }} />
+          <View style={{ position: 'absolute', bottom: 0, left: (ring + 30) / 2 - 3, width: 6, height: 6, borderRadius: 3, backgroundColor: C.blue }} />
+        </Animated.View>
         <Animated.View style={{ transform: [{ scale: breathe.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1.03] }) }] }}>
           <Logo size={size} />
         </Animated.View>
       </View>
-      {!!label && <Text style={{ color: C.text, fontSize: 20, fontWeight: '800', marginTop: 18, letterSpacing: -0.3 }}>{label}</Text>}
+      <View style={{ flexDirection: 'row', gap: 6, marginTop: 16 }}>
+        {[0, 1, 2].map((i) => (
+          <Animated.View key={i} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.blue,
+            opacity: breathe.interpolate({ inputRange: [0, 0.5, 1], outputRange: i === 1 ? [1, 0.3, 1] : i === 0 ? [0.3, 1, 0.3] : [0.6, 0.6, 1] }) }} />
+        ))}
+      </View>
+      {!!label && <Text style={{ color: C.text, fontSize: 20, fontWeight: '800', marginTop: 12, letterSpacing: -0.3 }}>{label}</Text>}
       {!!sub && <Text style={{ color: C.muted, fontSize: 13, marginTop: 4 }}>{sub}</Text>}
     </View>
   );
