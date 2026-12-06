@@ -22,6 +22,8 @@ import { toggleWatch, useStored } from './src/store';
 import { C } from './src/theme';
 import { UpdateBanner } from './src/updates';
 import { WhatsNew } from './src/whatsnew';
+import { ActionSheet, Welcome } from './src/components/Extras';
+import { shareSetup } from './src/screens/Stock';
 import { Ctx, TopBar } from './src/appctx';
 
 
@@ -95,7 +97,7 @@ function Main() {
   const [stock, setStock] = useState(null); // { A, ctx }
   const [busy, setBusy] = useState(null), [err, setErr] = useState(null);
   const [stockTab, setStockTab] = useState('Overview');
-  const [alertFor, setAlertFor] = useState(null), [paperFor, setPaperFor] = useState(null);
+  const [alertFor, setAlertFor] = useState(null), [paperFor, setPaperFor] = useState(null), [actFor, setActFor] = useState(null);
   const [watch, saveWatch] = useStored('watchlist', []);
   const [recent, saveRecent] = useStored('recent', []);
   const feed = useMarketFeed();
@@ -154,7 +156,7 @@ function Main() {
   const ctx = {
     run, feed, watch: watch || [], saveWatch, recent: recent || [], clearRecent: () => saveRecent([]), isWatched,
     toggleWatch: (item) => toggleWatch(saveWatch, item),
-    openAlert: (a) => setAlertFor(a), openPaper: (p) => setPaperFor(p),
+    openAlert: (a) => setAlertFor(a), openPaper: (p) => setPaperFor(p), openActions: (it) => setActFor(it),
     openPage: (p) => { setStock(null); setPage(p); setTab('more'); },
     goTab: (t) => { setStock(null); setPage(null); setTab(t); },
   };
@@ -217,7 +219,16 @@ function Main() {
         <BottomBar tab={stock ? null : tab} onTab={(t) => { reqId.current++; setBusy(null); setStock(null); if (t === 'more') setPage(null); setTab(t); }} />
         <AlertSheet target={alertFor} onClose={() => setAlertFor(null)} />
         <PaperSheet target={paperFor} onClose={() => setPaperFor(null)} />
+        <ActionSheet open={!!actFor} onClose={() => setActFor(null)} title={actFor?.symbol?.replace(/\.(NS|BO)$/, '')} sub={actFor?.name}
+          actions={actFor ? [
+            { icon: 'chart', label: 'Open full analysis', onPress: () => run(actFor.symbol) },
+            { icon: 'star', label: isWatched(actFor.symbol) ? 'Remove from watchlist' : 'Add to watchlist', onPress: () => ctx.toggleWatch({ symbol: actFor.symbol, name: actFor.name }), danger: isWatched(actFor.symbol) },
+            { icon: 'bell', label: 'Set price alert', onPress: () => setAlertFor({ symbol: actFor.symbol, name: actFor.name, price: actFor.price }) },
+            actFor.price ? { icon: 'wallet', label: 'Paper trade', onPress: () => setPaperFor({ symbol: actFor.symbol, name: actFor.name, price: actFor.price }) } : null,
+            { icon: 'rocket', label: 'Share', onPress: () => shareSetup({ sym: actFor.symbol.replace(/\.(NS|BO)$/, ''), name: actFor.name, price: actFor.price }) },
+          ] : []} />
         {!process.env.EXPO_PUBLIC_AUTOTEST && <WhatsNew />}
+        {!process.env.EXPO_PUBLIC_AUTOTEST && <Welcome />}
       </SafeAreaView>
     </Ctx.Provider>
   );

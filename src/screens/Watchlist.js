@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
+import { Animated, PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
 import { TopBar, useApp } from '../appctx';
 import { marketStatus } from '../engine/holidays';
 import { fetchQuotes } from '../engine/quotes';
@@ -7,9 +7,11 @@ import { useStored } from '../store';
 import { C, fmt, inr, signed, tone } from '../theme';
 import { Badge, Card, LiveLabel, styles } from './Stock';
 import { Appear, PressScale, PricePulse } from '../components/Motion';
+import { Sparkline, useSparks } from '../components/Extras';
 
 export function WatchlistScreen() {
-  const { watch, saveWatch, run, openPage, feed } = useApp();
+  const { watch, saveWatch, run, openPage, feed, openActions } = useApp();
+  const spark = useSparks(watch.map((w) => w.symbol));
   const [alerts] = useStored('alerts', []);
   const [sort, setSort] = useState('added');
   const [Q, setQ] = useState({}), [loading, setLoading] = useState(false), [at, setAt] = useState(null), [st, setSt] = useState(marketStatus());
@@ -28,7 +30,6 @@ export function WatchlistScreen() {
   const picks = new Set([...(feed.D?.intraday.longs || []), ...Object.values(feed.D?.intraday.groups || {}).flat()].map((p) => `${p.sym}.NS`));
   const swings = new Set([...(feed.D?.swing || []), ...Object.values(feed.D?.swingGroups || {}).flat()].map((p) => `${p.sym}.NS`));
   const removeNow = (w) => saveWatch((l) => l.filter((x) => x.symbol !== w.symbol));
-  const remove = (w) => Alert.alert('Remove from watchlist?', w.name || w.symbol, [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => removeNow(w) }]);
   const sorted = useMemo(() => {
     const L = [...watch];
     const chg = (w) => Q[w.symbol]?.changePct ?? -Infinity;
@@ -61,7 +62,7 @@ export function WatchlistScreen() {
           const q = Q[w.symbol];
           return (
             <Appear key={w.symbol} index={i}><SwipeRow onDelete={() => removeNow(w)}>
-            <PressScale scaleTo={0.98} onPress={() => run(w.symbol)} onLongPress={() => remove(w)} style={[styles.pick, { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 0 }]}>
+            <PressScale scaleTo={0.98} onPress={() => run(w.symbol)} onLongPress={() => openActions({ symbol: w.symbol, name: w.name, price: Q[w.symbol]?.price })} style={[styles.pick, { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 0 }]}>
               <View style={{ flex: 1 }}>
                 <Text style={{ color: C.text, fontWeight: '800' }}>{w.symbol.replace(/\.(NS|BO)$/, '')}</Text>
                 <Text style={styles.small} numberOfLines={1}>{w.name}</Text>
@@ -71,6 +72,7 @@ export function WatchlistScreen() {
                   {active.some((a) => a.symbol === w.symbol) && <Badge text="🔔" color={C.amber} />}
                 </View>
               </View>
+              <Sparkline data={spark(w.symbol)} />
               <View style={{ alignItems: 'flex-end' }}>
                 <PricePulse value={q?.price}><Text style={{ color: C.text, fontWeight: '700' }}>{q ? inr(q.price) : '…'}</Text></PricePulse>
                 {q?.changePct != null && <Text style={{ color: tone(q.changePct), fontSize: 12, fontWeight: '700' }}>{signed(q.changePct)}</Text>}
@@ -80,7 +82,7 @@ export function WatchlistScreen() {
             </SwipeRow></Appear>
           );
         })}
-        {watch.length > 0 && <Text style={[styles.small, { marginTop: 8 }]}>Swipe a stock left (or long-press it) to remove it. Prices refresh every minute while the market is open (NSE official quotes, 1–3 min delay).</Text>}
+        {watch.length > 0 && <Text style={[styles.small, { marginTop: 8 }]}>Swipe a stock left to remove it. Long-press for quick actions. Prices refresh every minute while the market is open (NSE official quotes, 1–3 min delay).</Text>}
         <Pressable onPress={() => openPage('alerts')} style={[styles.pick, { flexDirection: 'row', alignItems: 'center' }]}>
           <Text style={{ color: C.text, fontWeight: '700', flex: 1 }}>🔔 Price alerts ({active.length} active)</Text>
           <Text style={{ color: C.blue }}>Manage →</Text>
