@@ -1,3 +1,4 @@
+import { Appearance } from 'react-native';
 // Colour palettes (2026 look): deep ink background, soft indigo accent, mint for gains, coral for losses. Low-glare colours that are easy on the eyes. Every screen reads colours from C,
 // so the whole app's look lives here. Switching theme saves the choice and restarts the app (index.js
 // applies the saved theme before any screen loads).
@@ -17,8 +18,10 @@ export const THEME_KEY = 'theme';
 export const C = { ...PALETTES.dark, mode: 'dark' };
 /** Apply a palette in place (call before screens load) */
 export function applyTheme(mode) {
-  const m = PALETTES[mode] ? mode : 'dark';
-  Object.assign(C, PALETTES[m], { mode: m });
+  // 'system' follows the phone's dark/light setting (checked each time the app opens)
+  const sys = mode === 'system' ? (Appearance.getColorScheme() === 'light' ? 'light' : 'dark') : mode;
+  const m = PALETTES[sys] ? sys : 'dark';
+  Object.assign(C, PALETTES[m], { mode: m, choice: mode === 'system' ? 'system' : m });
 }
 export const fmt = (v, d = 2) => (isFinite(v) ? v.toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d }) : '—');
 export const inr = (v, d = 2) => `₹${fmt(v, d)}`;

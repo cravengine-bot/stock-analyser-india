@@ -6,7 +6,7 @@ import { marketCountdown, marketStatus, upcomingHolidays } from '../engine/holid
 import { upstoxSectors } from '../engine/upstox';
 import { CUE_SYMBOLS } from '../engine/morning';
 import { C, dayName, fmt, inr, signed, tone } from '../theme';
-import { Shimmer } from '../components/Motion';
+import { EmptyState, Shimmer } from '../components/Motion';
 import { Hero } from '../components/Logo';
 import { Card, heat, LiveLabel, PickCard, Row, styles } from './Stock';
 
@@ -39,12 +39,13 @@ export function HomeScreen() {
     <View style={{ flex: 1 }}>
       <TopBar title="Markets" right={<Pressable onPress={() => goTab('search')} hitSlop={10}><Icon name="search" /></Pressable>} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 30 }}>
+        <Greeting M={M} />
         <LiveLabel st={st} at={updated} />
         <Countdown />
         <Text style={[styles.small, { marginTop: 2 }]}>{D ? scanLine(D) : loading ? 'Loading today\'s setups…' : ''}</Text>
         {D && !fresh && <Text style={[styles.small, { color: C.amber }]}>Latest available setups. The next scan runs about 7:30–8:00 AM on the next trading day.</Text>}
         {!D && loading && !rawErr && <Shimmer rows={4} />}
-        {rawErr && <Card style={{ marginTop: 8 }}><Text style={styles.muted}>Morning setups unavailable: {rawErr}</Text></Card>}
+        {rawErr && <EmptyState icon="setups" tone="error" title="Couldn't load today's setups" text={`Check your internet and try again. (${rawErr})`} action="Try again" onAction={() => reload(true)} />}
 
         {mood?.benchmarks && (() => {
           const E = Object.entries(mood.benchmarks), [k0, v0] = E[0];
@@ -69,6 +70,8 @@ export function HomeScreen() {
             </Hero>
           );
         })()}
+
+        {D && <DailySummary D={D} M={M} mood={mood} run={run} />}
 
         {(M || mood) && (
           <Card title="Market mood" style={{ marginTop: 12 }}>
@@ -183,5 +186,44 @@ function Countdown() {
       {!open && c.next && <Text style={styles.small}>· {dayName(c.next)}, 9:15 AM</Text>}
       {open && <Text style={styles.small}>· 3:30 PM close</Text>}
     </View>
+  );
+}
+
+/** "Good morning" + today's date and a one-word market mood chip */
+function Greeting({ M }) {
+  const h = new Date(Date.now() + 19800000).getUTCHours();
+  const hi = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  const date = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' });
+  const mood = M ? (M.regime > 0 ? ['Bullish mood', C.green] : M.regime < 0 ? ['Bearish mood', C.red] : ['Sideways mood', C.amber]) : null;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: C.text, fontSize: 18, fontWeight: '800', letterSpacing: -0.3 }}>{hi} 👋</Text>
+        <Text style={styles.small}>{date}</Text>
+      </View>
+      {mood && <View style={{ backgroundColor: mood[1] + '22', borderColor: mood[1] + '55', borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 }}><Text style={{ color: mood[1], fontWeight: '800', fontSize: 12 }}>{mood[0]}</Text></View>}
+    </View>
+  );
+}
+
+/** "Today in 30 seconds": market direction, breadth, the biggest movers and how many setups passed */
+function DailySummary({ D, M, mood, run }) {
+  const b = mood?.stock_breadth;
+  const top = M?.gainers?.[0], low = M?.losers?.[0];
+  const buys = D.intraday?.longs?.length || 0, swings = D.swing?.length || 0;
+  const line = (icon, text, color, onPress) => (
+    <Pressable onPress={onPress} disabled={!onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }}>
+      <View style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: (color || C.blue) + '1f', alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 13 }}>{icon}</Text></View>
+      <Text style={{ color: C.text, flex: 1, fontSize: 13.5 }}>{text}</Text>
+    </Pressable>
+  );
+  return (
+    <Card title="⚡ Today in 30 seconds" style={{ marginTop: 14 }}>
+      {M && line(M.regime > 0 ? '📈' : M.regime < 0 ? '📉' : '↔️', `Nifty is in ${M.regimeLabel ? M.regimeLabel.toLowerCase() : 'a range'}`, M.regime > 0 ? C.green : M.regime < 0 ? C.red : C.amber)}
+      {b && Number.isFinite(b.advances ?? b.up) && line('⚖️', `${b.advances ?? b.up} stocks up, ${b.declines ?? b.down} down`, C.blue)}
+      {top && line('🚀', `Top gainer: ${top.sym} ${signed(top.d1)}`, C.green, () => run(`${top.sym}.NS`))}
+      {low && line('🔻', `Top loser: ${low.sym} ${signed(low.d1)}`, C.red, () => run(`${low.sym}.NS`))}
+      {line('🎯', `${buys} intraday buy${buys === 1 ? '' : 's'} and ${swings} swing setup${swings === 1 ? '' : 's'} passed today's filters`, C.purple)}
+    </Card>
   );
 }

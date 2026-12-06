@@ -5,6 +5,7 @@ import { checkAlerts } from '../alerts';
 import { checkForAppUpdate, updatesInfo, useApkUpdate } from '../updates';
 import { JS_VERSION } from '../version';
 import { TopBar, useApp } from '../appctx';
+import { Confetti } from '../components/Motion';
 import { Icon } from '../components/Icons';
 import { fetchDaily, googleNews } from '../engine/data';
 import { nseFiiDiiCash, nseOpenIpos } from '../engine/nse';
@@ -62,20 +63,20 @@ export function MoreScreen({ page, setPage }) {
 function ThemeSwitch() {
   const [, save] = useStored(THEME_KEY, 'dark');
   const pick = async (m) => {
-    if (m === C.mode) return;
+    if (m === (C.choice || C.mode)) return;
     await save(m);
     Updates.reloadAsync().catch(() => Alert.alert('Theme saved', 'Close and reopen the app to see the new look.'));
   };
   return (
     <View style={[styles.pick, { flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
       <Text style={{ fontSize: 18 }}>{C.mode === 'dark' ? '🌙' : '☀️'}</Text>
-      <View style={{ flex: 1 }}><Text style={{ color: C.text, fontWeight: '700' }}>Appearance</Text><Text style={styles.small}>Soft dark or soft light colours</Text></View>
+      <View style={{ flex: 1 }}><Text style={{ color: C.text, fontWeight: '700' }}>Appearance</Text><Text style={styles.small}>Dark, light, or Auto to follow your phone</Text></View>
       <View style={{ flexDirection: 'row', backgroundColor: C.card2, borderRadius: 10, padding: 3 }}>
-        {[['dark', 'Dark'], ['light', 'Light']].map(([k, l]) => (
-          <Pressable key={k} onPress={() => pick(k)} style={{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: 8, backgroundColor: C.mode === k ? C.blue : 'transparent' }}>
-            <Text style={{ color: C.mode === k ? C.onAccent : C.muted, fontWeight: '700', fontSize: 12 }}>{l}</Text>
+        {[['dark', 'Dark'], ['light', 'Light'], ['system', 'Auto']].map(([k, l]) => { const on = (C.choice || C.mode) === k; return (
+          <Pressable key={k} onPress={() => pick(k)} style={{ paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, backgroundColor: on ? C.blue : 'transparent' }}>
+            <Text style={{ color: on ? C.onAccent : C.muted, fontWeight: '700', fontSize: 12 }}>{l}</Text>
           </Pressable>
-        ))}
+        ); })}
       </View>
     </View>
   );
@@ -172,9 +173,17 @@ function PaperPage({ onBack }) {
     { text: 'Cancel', style: 'cancel' },
     { text: p.side === 'SELL' ? 'Buy back' : 'Sell', onPress: () => p.px && saveAcct((a) => closePos(a || freshAccount(), p, p.px, 'Manual exit')) },
   ]);
+  // Confetti when a trade closes at its target (or any winning exit) since the page opened
+  const [burst, setBurst] = useState(0), seen = React.useRef(null);
+  useEffect(() => {
+    const n = A.history.length;
+    if (seen.current != null && n > seen.current) { const h = A.history[0]; if (h && (h.reason === 'Target' || h.pnl > 0)) setBurst(Date.now()); }
+    seen.current = n;
+  }, [A.history.length]);
   const reset = () => Alert.alert('Reset paper account?', 'All positions and history are cleared and cash goes back to ₹10,00,000.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Reset', style: 'destructive', onPress: () => saveAcct(freshAccount()) }]);
   return (
     <View style={{ flex: 1 }}>
+      <Confetti burst={burst} />
       <TopBar title="Paper trading" onBack={onBack} onReload={refresh} right={<Pressable onPress={reset}><Text style={{ color: C.muted, fontSize: 12 }}>Reset</Text></Pressable>} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 30 }}>
         <Card>
