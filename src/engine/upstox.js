@@ -63,3 +63,33 @@ export async function testUpstoxToken(t) {
   if (!d || !isFinite(d.last_price)) throw new Error('Upstox answered but sent no price');
   return d.last_price;
 }
+
+/** Live option chain summary for an index ('NSE_INDEX|Nifty 50') and expiry ('current_week', 'current_month' or a date). */
+export async function upstoxOptionChain(underlying, expiry = 'current_week') {
+  const t = await upstoxToken();
+  if (!t) return null;
+  const rows = (await get(`/v2/option/chain?instrument_key=${encodeURIComponent(underlying)}&expiry_date=${expiry}`, t)) || [];
+  if (!rows.length) throw new Error('No option chain for this expiry');
+  const strikes = rows.map((r) => ({
+    k: r.strike_price,
+    cOi: r.call_options?.market_data?.oi || 0, pOi: r.put_options?.market_data?.oi || 0,
+    cChg: (r.call_options?.market_data?.oi || 0) - (r.call_options?.market_data?.prev_oi || 0),
+    pChg: (r.put_options?.market_data?.oi || 0) - (r.put_options?.market_data?.prev_oi || 0),
+    cLtp: r.call_options?.market_data?.ltp, pLtp: r.put_options?.market_data?.ltp,
+  })).sort((a, b) => a.k - b.k);
+  const spot = rows[0].underlying_spot_price;
+  const cOi = strikes.reduce((s, x) => s + x.cOi, 0), pOi = strikes.reduce((s, x) => s + x.pOi, 0);
+  // Max pain: the strike where option buyers in total would lose the most at expiry
+  let maxPain = null, least = Infinity;
+  for (const { k: S } of strikes) {
+    const pain = strikes.reduce((s, x) => s + x.cOi * Math.max(0, S - x.k) + x.pOi * Math.max(0, x.k - S), 0);
+    if (pain < least) { least = pain; maxPain = S; }
+  }
+  const top = (f) => strikes.reduce((a, b) => (b[f] > a[f] ? b : a)).k;
+  const atm = strikes.reduce((a, b) => (Math.abs(b.k - spot) < Math.abs(a.k - spot) ? b : a)).k;
+  const i = strikes.findIndex((x) => x.k === atm);
+  return {
+    expiry: rows[0].expiry, spot, pcr: cOi ? Math.round((pOi / cOi) * 100) / 100 : null, maxPain,
+    callWall: top('cOi'), putWall: top('pOi'), atm, near: strikes.slice(Math.max(0, i - 4), i + 5), at: Date.now(),
+  };
+}

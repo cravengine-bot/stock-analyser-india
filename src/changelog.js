@@ -1,5 +1,9 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '4.4.1': [
+    'Live option chain: More → F&O shows Nifty (weekly) and Bank Nifty (monthly) live from Upstox: put/call ratio, max pain, support and resistance strikes, and the strikes around the current price. It refreshes every minute while the market is open.',
+    'Stock pages now use the real-time Upstox price when your token is saved.',
+  ],
   '4.4.0': [
     'Upstox live data: add your Upstox token in More → Upstox live data, and the watchlist, alerts and paper trading get live prices from Upstox.',
     'No token? Nothing changes: prices still come from NSE and Yahoo. The token stays only on your phone.',
