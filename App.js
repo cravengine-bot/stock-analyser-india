@@ -22,6 +22,7 @@ import { toggleWatch, useStored } from './src/store';
 import { C } from './src/theme';
 import { UpdateBanner } from './src/updates';
 import { WhatsNew } from './src/whatsnew';
+import * as Haptic from './src/haptics';
 import { ActionSheet, Welcome } from './src/components/Extras';
 import { shareSetup } from './src/screens/Stock';
 import { Ctx, TopBar } from './src/appctx';
@@ -255,7 +256,7 @@ function BottomBar({ tab, onTab }) {
       {NAV.map(([k, label, icon]) => {
         const on = tab === k;
         return (
-          <Pressable key={k} onPress={() => onTab(k)} style={{ flex: 1, alignItems: 'center', paddingVertical: 7, gap: 3 }}>
+          <Pressable key={k} onPress={() => { Haptic.tap(); onTab(k); }} style={{ flex: 1, alignItems: 'center', paddingVertical: 7, gap: 3 }}>
             <TabPop on={on}><Icon name={icon} color={on ? C.blue : C.muted} size={22} /></TabPop>
             <Text style={{ color: on ? C.blue : C.muted, fontSize: 10.5, fontWeight: on ? '800' : '500' }}>{label}</Text>
           </Pressable>

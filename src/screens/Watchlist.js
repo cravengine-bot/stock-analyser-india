@@ -7,11 +7,12 @@ import { useStored } from '../store';
 import { C, fmt, inr, signed, tone } from '../theme';
 import { Badge, Card, LiveLabel, styles } from './Stock';
 import { Appear, PressScale, PricePulse } from '../components/Motion';
-import { Sparkline, useSparks } from '../components/Extras';
+import { Sparkline, StockPeek, useSparks } from '../components/Extras';
 
 export function WatchlistScreen() {
   const { watch, saveWatch, run, openPage, feed, openActions } = useApp();
   const spark = useSparks(watch.map((w) => w.symbol));
+  const [peek, setPeek] = useState(null);
   const [alerts] = useStored('alerts', []);
   const [sort, setSort] = useState('added');
   const [Q, setQ] = useState({}), [loading, setLoading] = useState(false), [at, setAt] = useState(null), [st, setSt] = useState(marketStatus());
@@ -62,7 +63,7 @@ export function WatchlistScreen() {
           const q = Q[w.symbol];
           return (
             <Appear key={w.symbol} index={i}><SwipeRow onDelete={() => removeNow(w)}>
-            <PressScale scaleTo={0.98} onPress={() => run(w.symbol)} onLongPress={() => openActions({ symbol: w.symbol, name: w.name, price: Q[w.symbol]?.price })} style={[styles.pick, { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 0 }]}>
+            <PressScale scaleTo={0.98} onPress={() => setPeek({ symbol: w.symbol, name: w.name, q })} onLongPress={() => openActions({ symbol: w.symbol, name: w.name, price: Q[w.symbol]?.price })} style={[styles.pick, { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 0 }]}>
               <View style={{ flex: 1 }}>
                 <Text style={{ color: C.text, fontWeight: '800' }}>{w.symbol.replace(/\.(NS|BO)$/, '')}</Text>
                 <Text style={styles.small} numberOfLines={1}>{w.name}</Text>
@@ -82,12 +83,13 @@ export function WatchlistScreen() {
             </SwipeRow></Appear>
           );
         })}
-        {watch.length > 0 && <Text style={[styles.small, { marginTop: 8 }]}>Swipe a stock left to remove it. Long-press for quick actions. Prices refresh every minute while the market is open (NSE official quotes, 1–3 min delay).</Text>}
+        {watch.length > 0 && <Text style={[styles.small, { marginTop: 8 }]}>Swipe a stock left to remove it. Tap for a quick look, long-press for quick actions. Prices refresh every minute while the market is open (NSE official quotes, 1–3 min delay).</Text>}
         <Pressable onPress={() => openPage('alerts')} style={[styles.pick, { flexDirection: 'row', alignItems: 'center' }]}>
           <Text style={{ color: C.text, fontWeight: '700', flex: 1 }}>🔔 Price alerts ({active.length} active)</Text>
           <Text style={{ color: C.blue }}>Manage →</Text>
         </Pressable>
       </ScrollView>
+      <StockPeek item={peek} onClose={() => setPeek(null)} onOpen={(it) => { setPeek(null); run(it.symbol); }} />
     </View>
   );
 }

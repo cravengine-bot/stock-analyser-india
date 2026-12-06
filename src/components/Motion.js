@@ -4,6 +4,7 @@ import { Animated, Easing, PanResponder, Pressable, Text, View } from 'react-nat
 import { C } from '../theme';
 import { APP_NAME, APP_TAGLINE, ChartLine, Logo } from './Logo';
 import { Icon } from './Icons';
+import * as Haptic from '../haptics';
 
 /** Screen transition: fades in and slides from the given side whenever `k` changes */
 export function Screen({ k, from = 'up', children, style }) {
@@ -37,7 +38,7 @@ export function PressScale({ children, style, scaleTo = 0.97, ...props }) {
   const s = useRef(new Animated.Value(1)).current;
   const to = (v) => Animated.spring(s, { toValue: v, speed: 40, bounciness: 4, useNativeDriver: true }).start();
   return (
-    <Pressable {...props} onPressIn={(e) => { to(scaleTo); props.onPressIn?.(e); }} onPressOut={(e) => { to(1); props.onPressOut?.(e); }}>
+    <Pressable {...props} onPressIn={(e) => { to(scaleTo); Haptic.press(); props.onPressIn?.(e); }} onPressOut={(e) => { to(1); props.onPressOut?.(e); }}>
       <Animated.View style={[style, { transform: [{ scale: s }] }]}>{children}</Animated.View>
     </Pressable>
   );
@@ -161,6 +162,7 @@ export function Confetti({ burst, width = 400, height = 800 }) {
       col: CONFETTI_COLORS[i % CONFETTI_COLORS.length], v: new Animated.Value(0), spin: Math.random() > 0.5 ? 1 : -1,
     }));
     setPieces(P);
+    Haptic.success();
     Animated.stagger(25, P.map((p) => Animated.timing(p.v, { toValue: 1, duration: 1600 + Math.random() * 600, easing: Easing.out(Easing.quad), useNativeDriver: true }))).start(() => setPieces([]));
   }, [burst]);
   if (!pieces.length) return null;
@@ -239,6 +241,7 @@ export function ReloadButton({ onPress }) {
     try { await onPress?.(); } catch {}
     loop.stop();
     setState('done');
+    Haptic.success();
     pop.setValue(0.4);
     Animated.spring(pop, { toValue: 1, speed: 18, bounciness: 14, useNativeDriver: true }).start();
     setTimeout(() => setState('idle'), 1400);

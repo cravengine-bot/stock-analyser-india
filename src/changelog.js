@@ -1,5 +1,10 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '5.0.0': [
+    'Haptics: a light vibration when you tap the bottom bar, press buttons and cards, star a stock, or a reload finishes.',
+    'App lock: More → App lock asks for your fingerprint or screen lock whenever Arth opens.',
+    'Watchlist: tap a stock for a quick-look card that slides up with its price, day range and 1-month chart. Drag it up for the full analysis.',
+  ],
   '4.9.0': [
     'Sparklines: a tiny one-month price line next to every stock in your watchlist.',
     'Long-press any stock in your watchlist or search results for quick actions: open, watchlist, price alert, paper trade or share.',
