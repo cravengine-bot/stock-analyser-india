@@ -12,7 +12,7 @@ import { Badge, Card, Chips, POPULAR, Row, styles } from './Stock';
 const POPULAR_ETF = ['NIFTYBEES', 'BANKBEES', 'GOLDBEES', 'SILVERBEES', 'JUNIORBEES', 'ITBEES', 'MON100', 'LIQUIDBEES'];
 
 export function SearchScreen() {
-  const { run, recent, clearRecent, feed } = useApp();
+  const { run, recent, clearRecent, feed, openActions } = useApp();
   const [mode, setMode] = useState('stocks');
   const [q, setQ] = useState('');
   const [res, setRes] = useState([]), [busy, setBusy] = useState(false), [fund, setFund] = useState(null), [fErr, setFErr] = useState(null);
@@ -73,7 +73,7 @@ export function SearchScreen() {
         {busy && <ActivityIndicator color={C.blue} />}
         {fErr && <EmptyState icon="search" tone="error" title="Couldn't open that fund" text={fErr} />}
         {res.map((s) => mode === 'stocks' ? (
-          <Pressable key={s.symbol} onPress={() => run(s.symbol)} style={styles.sug}>
+          <Pressable key={s.symbol} onPress={() => run(s.symbol)} onLongPress={() => openActions({ symbol: s.symbol, name: s.name })} style={styles.sug}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Text style={styles.sugSym}>{s.symbol.replace(/\.(NS|BO)$/, '')}</Text>
               <Badge text={s.exch} color="#60a5fa" />

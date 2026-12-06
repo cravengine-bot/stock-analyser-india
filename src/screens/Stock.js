@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Share, Keyboard, Animated, Easing, Linking, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Share, Keyboard, Animated, Easing, LayoutAnimation, Linking, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { marketStatus } from '../engine/holidays';
 import { fetchQuote } from '../engine/quotes';
 import { Appear, PressScale, PricePulse } from '../components/Motion';
@@ -159,6 +159,10 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
   const { q, st } = useLivePrice(A);
   const price = q?.price ?? A.price, chg = q ? (q.price / A.prevClose - 1) * 100 : A.changePct;
   const watched = ctx.isWatched?.(A.symbol);
+  // The price card shrinks to a slim bar once you scroll down, so the price stays in view
+  const [compact, setCompact] = useState(false);
+  const onScroll = (e) => { const c = e.nativeEvent.contentOffset.y > 70; if (c !== compact) { LayoutAnimation.configureNext(LayoutAnimation.create(200, 'easeInEaseOut', 'opacity')); setCompact(c); } };
+  useEffect(() => { setCompact(false); }, [tab]);
   const tabs = TABS.filter((t) => !(A.commodity && (t === 'Global' || t === 'Fundamentals')));
   // Swipe left/right on the content to move between sections; the chip row scrolls to keep the current one in view
   const tabRef = useRef(null), chipX = useRef({});
@@ -204,6 +208,15 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
   }, [tab]);
   return (
     <View style={{ flex: 1 }}>
+      {compact ? (
+        <Hero tone={chg >= 0 ? 'up' : 'down'} style={{ marginHorizontal: 16, marginTop: 2, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 18 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Text style={{ color: C.text, fontWeight: '800', fontSize: 15, flex: 1 }} numberOfLines={1}>{A.symbol.replace(/\.(NS|BO)$/, '')}</Text>
+            <PricePulse value={price}><Text style={{ color: C.text, fontWeight: '800', fontSize: 18 }}>{inr(price)}</Text></PricePulse>
+            <Text style={{ color: tone(chg), fontWeight: '800' }}>{chg >= 0 ? '▲' : '▼'} {signed(chg)}</Text>
+          </View>
+        </Hero>
+      ) : (
       <Hero tone={chg >= 0 ? 'up' : 'down'} style={{ marginHorizontal: 16, marginTop: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Text style={[styles.name, { flex: 1 }]} numberOfLines={1}>{A.name}</Text>
@@ -223,6 +236,7 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
           {ctx.onPaper && <PressScale onPress={() => ctx.onPaper(A, price)} style={{ backgroundColor: C.blue, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 }}><Text style={{ color: '#fff', fontWeight: '800', fontSize: 13 }}>Paper trade</Text></PressScale>}
         </View>
       </Hero>
+      )}
       <ScrollView ref={tabRef} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, marginTop: 12, marginBottom: 6 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
         {tabs.map((t) => (
           <Pressable key={t} onLayout={(e) => { chipX.current[t] = e.nativeEvent.layout.x; }} onPress={() => setTab(t)} style={[styles.tab, tab === t && styles.tabOn]}>
@@ -235,7 +249,7 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
       </View>
       <View style={{ flex: 1, overflow: 'hidden' }} {...swipe.panHandlers}>
       <Animated.View style={{ flex: 1, transform: [{ translateX: slide }], opacity: slide.interpolate({ inputRange: [-width, 0, width], outputRange: [0.4, 1, 0.4], extrapolate: 'clamp' }) }}>
-      <ScrollView key={tab} scrollEnabled={!lockY} contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 40 }}>
+      <ScrollView key={tab} scrollEnabled={!lockY} onScroll={onScroll} scrollEventThrottle={32} contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 40 }}>
         <View>
         {tab === 'Overview' && <Overview A={A} W={W} morning={ctx.morning} />}
         {tab === 'Levels' && <LevelsTab R={R} A={A} W={W} morning={ctx.morning} />}

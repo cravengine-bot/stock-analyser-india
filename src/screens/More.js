@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { MultiLineChart } from '../components/ProCharts';
 import { LineChart } from '../components/Charts';
 import { checkAlerts } from '../alerts';
 import { checkForAppUpdate, updatesInfo, useApkUpdate } from '../updates';
@@ -25,6 +26,7 @@ export const MENU = [
   ['fo', 'F&O & FII data', 'chart', 'Open interest, put/call ratio, FII positioning'],
   ['holidays', 'Market holidays', 'calendar', 'NSE trading holidays & market status'],
   ['track', 'Track record', 'trophy', 'How the published picks actually did'],
+  ['compare', 'Compare stocks', 'chart', 'Two stocks side by side on one chart'],
   ['guide', 'How setups are built', 'info', 'Score labels, rules, backtests, data sources'],
   ['upstox', 'Upstox live data', 'chart', 'Add your Upstox token for faster live prices'],
   ['updates', 'App updates', 'rocket', 'Version and small over-the-air updates'],
@@ -41,6 +43,7 @@ export function MoreScreen({ page, setPage }) {
   if (page === 'guide') return <GuidePage onBack={back} />;
   if (page === 'upstox') return <UpstoxPage onBack={back} />;
   if (page === 'updates') return <UpdatesPage onBack={back} />;
+  if (page === 'compare') return <ComparePage onBack={back} />;
   return (
     <View style={{ flex: 1 }}>
       <TopBar title="More" />
@@ -603,6 +606,64 @@ function UpdatesPage({ onBack }) {
         </Pressable>
         {msg && <Text style={[styles.muted, { marginTop: 10 }]}>{msg}</Text>}
         <Text style={[styles.small, { marginTop: 14 }]}>The app checks for a new version when it opens (and every few hours). When one is out, a green "Update available" bar appears: tap it, the new version downloads, and Android asks you to confirm the install. Your watchlist, alerts and paper-trading account are kept. Every release is tested on an Android emulator before it is published.</Text>
+      </ScrollView>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- compare two stocks
+function ComparePage({ onBack }) {
+  const { run } = useApp();
+  const { width } = useWindowDimensions();
+  const [a, setA] = useState('RELIANCE'), [b, setB] = useState('TCS'), [range, setRange] = useState('1y');
+  const [data, setData] = useState(null), [busy, setBusy] = useState(false), [err, setErr] = useState(null);
+  const sym = (x) => { const s = x.trim().toUpperCase(); return /\.(NS|BO)$/.test(s) ? s : `${s}.NS`; };
+  const go = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const [da, db] = await Promise.all([fetchDaily(sym(a), range), fetchDaily(sym(b), range)]);
+      const norm = (bars) => bars.length ? bars.map((x) => ({ date: x.date, v: (x.c / bars[0].c - 1) * 100 })) : [];
+      const thin = (pts) => { const st = Math.max(1, Math.floor(pts.length / 200)); return pts.filter((_, i) => i % st === 0 || i === pts.length - 1); };
+      const A1 = thin(norm(da.bars)), B1 = thin(norm(db.bars));
+      if (A1.length < 3 || B1.length < 3) throw new Error('Not enough price history');
+      setData({ series: [{ name: sym(a).replace(/\.(NS|BO)$/, ''), series: A1 }, { name: sym(b).replace(/\.(NS|BO)$/, ''), series: B1 }],
+        ra: A1[A1.length - 1].v, rb: B1[B1.length - 1].v });
+    } catch (e) { setErr(e.message); setData(null); }
+    setBusy(false);
+  };
+  useEffect(() => { go(); }, [range]);
+  const box = { flex: 1, backgroundColor: C.card, color: C.text, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11, borderWidth: 1, borderColor: C.grid, fontWeight: '700' };
+  return (
+    <View style={{ flex: 1 }}>
+      <TopBar title="Compare stocks" onBack={onBack} onReload={go} />
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 30 }} keyboardShouldPersistTaps="handled">
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+          <TextInput value={a} onChangeText={setA} autoCapitalize="characters" style={box} placeholder="Stock 1" placeholderTextColor={C.muted} onSubmitEditing={go} />
+          <Text style={{ color: C.muted, fontWeight: '800' }}>vs</Text>
+          <TextInput value={b} onChangeText={setB} autoCapitalize="characters" style={box} placeholder="Stock 2" placeholderTextColor={C.muted} onSubmitEditing={go} />
+        </View>
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+          {[['1mo', '1M'], ['6mo', '6M'], ['1y', '1Y'], ['3y', '3Y']].map(([k, l]) => (
+            <Pressable key={k} onPress={() => setRange(k)} style={[styles.chip, range === k && { backgroundColor: C.blue, borderColor: C.blue }]}><Text style={{ color: range === k ? '#fff' : C.text, fontWeight: '700' }}>{l}</Text></Pressable>
+          ))}
+          <View style={{ flex: 1 }} />
+          <Pressable onPress={go} style={[styles.chip, { backgroundColor: C.blue, borderColor: C.blue }]}><Text style={{ color: '#fff', fontWeight: '800' }}>{busy ? '…' : 'Compare'}</Text></Pressable>
+        </View>
+        {err && <Text style={[styles.err, { marginTop: 12 }]}>{err}</Text>}
+        {data && (
+          <Card title="Growth (%)" style={{ marginTop: 14 }}>
+            <MultiLineChart series={data.series} width={width - 66} height={220} />
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+              {[[data.series[0].name, data.ra], [data.series[1].name, data.rb]].map(([n, r]) => (
+                <Pressable key={n} onPress={() => run(`${n}.NS`)} style={{ flex: 1, backgroundColor: C.card2, borderRadius: 14, padding: 12 }}>
+                  <Text style={styles.small}>{n}</Text>
+                  <Text style={{ color: tone(r), fontSize: 20, fontWeight: '800' }}>{signed(r, 1)}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text style={[styles.small, { marginTop: 8 }]}>Both start at 0% on the first day of the period. Tap a stock to open it. Past returns don't predict future returns.</Text>
+          </Card>
+        )}
       </ScrollView>
     </View>
   );

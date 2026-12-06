@@ -1,5 +1,12 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '4.9.0': [
+    'Sparklines: a tiny one-month price line next to every stock in your watchlist.',
+    'Long-press any stock in your watchlist or search results for quick actions: open, watchlist, price alert, paper trade or share.',
+    'Stock pages: the price card shrinks to a slim bar as you scroll down, so the price stays in view.',
+    'New: More → Compare stocks. Put two stocks on one growth chart for 1M, 6M, 1Y or 3Y.',
+    'Welcome screens: three quick slides explaining Arth, the scores and paper trading (shown once).',
+  ],
   '4.8.0': [
     'Better loading screens: skeleton cards with a soft shine, a splash where the market line draws itself, and orbiting dots around the logo while a stock is analysed.',
     'Home now greets you (Good morning 👋) with a market mood chip, plus a "Today in 30 seconds" card: Nifty direction, stocks up vs down, top gainer and loser, and how many setups passed.',
