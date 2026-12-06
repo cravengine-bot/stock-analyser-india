@@ -1,9 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Share, Keyboard, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Share, Keyboard, Linking, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { marketStatus } from '../engine/holidays';
 import { fetchQuote } from '../engine/quotes';
 import { Appear, PressScale, PricePulse, Screen as ScreenFade } from '../components/Motion';
+import { Icon } from '../components/Icons';
+import { Hero } from '../components/Logo';
 import { LineChart, RangeBars, ScoreBar } from '../components/Charts';
 import { HBars, IntradayChart, MultiLineChart, ProCandleChart } from '../components/ProCharts';
 import { analyse } from '../engine/analyse';
@@ -157,31 +159,49 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
   const { q, st } = useLivePrice(A);
   const price = q?.price ?? A.price, chg = q ? (q.price / A.prevClose - 1) * 100 : A.changePct;
   const watched = ctx.isWatched?.(A.symbol);
+  const tabs = TABS.filter((t) => !(A.commodity && (t === 'Global' || t === 'Fundamentals')));
+  // Swipe left/right on the content to move between sections; the chip row scrolls to keep the current one in view
+  const tabRef = useRef(null), chipX = useRef({});
+  const tabNow = useRef(tab); tabNow.current = tab;
+  const step = (d) => { const i = tabs.indexOf(tabNow.current), n = tabs[i + d]; if (n) setTab(n); };
+  useEffect(() => { const x = chipX.current[tab]; if (x != null) tabRef.current?.scrollTo({ x: Math.max(0, x - 40), animated: true }); }, [tab]);
+  const swipe = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 24 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+    onPanResponderRelease: (_, g) => { if (g.dx < -60) step(1); else if (g.dx > 60) step(-1); },
+    onPanResponderTerminationRequest: () => true,
+  }), [tabs.join()]);
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ paddingHorizontal: 16, paddingTop: 4 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <Hero tone={chg >= 0 ? 'up' : 'down'} style={{ marginHorizontal: 16, marginTop: 2 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Text style={[styles.name, { flex: 1 }]} numberOfLines={1}>{A.name}</Text>
-          {ctx.onToggleWatch && <Pressable hitSlop={8} onPress={() => ctx.onToggleWatch(A)}><Text style={{ fontSize: 22, color: watched ? C.amber : C.muted }}>{watched ? '★' : '☆'}</Text></Pressable>}
-          {ctx.onAlert && <Pressable hitSlop={8} onPress={() => ctx.onAlert(A, price)}><Text style={{ fontSize: 20 }}>🔔</Text></Pressable>}
+          {ctx.onToggleWatch && <Pressable hitSlop={8} onPress={() => ctx.onToggleWatch(A)}><Icon name="star" color={watched ? C.amber : C.muted} size={22} /></Pressable>}
+          {ctx.onAlert && <Pressable hitSlop={8} onPress={() => ctx.onAlert(A, price)}><Icon name="bell" color={C.muted} size={22} /></Pressable>}
         </View>
         <Text style={styles.muted}>{A.symbol} · {A.exchange}{A.sector ? ` · ${A.sector}` : ''}</Text>
         {A.newListing && <View style={{ flexDirection: 'row', marginTop: 4 }}><Badge text={`🆕 ${A.newListing.badge}`} color={C.purple} /></View>}
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', marginTop: 4, gap: 8 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8, gap: 10 }}>
           <PricePulse value={price}><Text style={styles.price}>{inr(price)}</Text></PricePulse>
-          <Text style={{ color: tone(chg), fontSize: 16, fontWeight: '600' }}>{signed(chg)}</Text>
-          <View style={{ flex: 1 }} />
-          {ctx.onPaper && <Pressable onPress={() => ctx.onPaper(A, price)} style={[styles.chip, { backgroundColor: C.blue }]}><Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>Paper trade</Text></Pressable>}
+          <View style={{ backgroundColor: tone(chg) + '26', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
+            <Text style={{ color: tone(chg), fontWeight: '800' }}>{chg >= 0 ? '▲' : '▼'} {signed(chg)}</Text>
+          </View>
         </View>
-        <LiveLabel st={st} at={q?.at || A.asOf} />
-      </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, marginVertical: 8 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
-        {TABS.filter((t) => !(A.commodity && (t === 'Global' || t === 'Fundamentals'))).map((t) => (
-          <Pressable key={t} onPress={() => setTab(t)} style={[styles.tab, tab === t && styles.tabOn]}>
-            <Text style={{ color: tab === t ? '#fff' : C.muted, fontWeight: '600' }}>{t}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10 }}>
+          <View style={{ flex: 1 }}><LiveLabel st={st} at={q?.at || A.asOf} /></View>
+          {ctx.onPaper && <PressScale onPress={() => ctx.onPaper(A, price)} style={{ backgroundColor: C.blue, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 }}><Text style={{ color: '#fff', fontWeight: '800', fontSize: 13 }}>Paper trade</Text></PressScale>}
+        </View>
+      </Hero>
+      <ScrollView ref={tabRef} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, marginTop: 12, marginBottom: 6 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
+        {tabs.map((t) => (
+          <Pressable key={t} onLayout={(e) => { chipX.current[t] = e.nativeEvent.layout.x; }} onPress={() => setTab(t)} style={[styles.tab, tab === t && styles.tabOn]}>
+            <Text style={{ color: tab === t ? '#fff' : C.muted, fontWeight: '700' }}>{t}</Text>
           </Pressable>
         ))}
       </ScrollView>
+      <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 5, marginBottom: 2 }}>
+        {tabs.map((t) => <View key={t} style={{ width: tab === t ? 16 : 5, height: 5, borderRadius: 3, backgroundColor: tab === t ? C.blue : C.grid }} />)}
+      </View>
+      <View style={{ flex: 1 }} {...swipe.panHandlers}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 40 }}>
         <ScreenFade k={tab} style={{ flex: 0 }}>
         {tab === 'Overview' && <Overview A={A} W={W} morning={ctx.morning} />}
@@ -194,8 +214,9 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
         {tab === 'Risk' && <RiskTab A={A} W={W} />}
         {tab === 'Data' && <DataTab A={A} />}
         </ScreenFade>
-        <Text style={[styles.small, { marginTop: 8 }]}>Full analysis at {A.asOf.toLocaleTimeString('en-IN')} · price refreshes every minute while the market is open · pull down to re-run everything · Not investment advice.</Text>
+        <Text style={[styles.small, { marginTop: 8 }]}>Full analysis at {A.asOf.toLocaleTimeString('en-IN')} · price refreshes every minute while the market is open · tap ↻ to re-run everything · swipe left or right to change section · Not investment advice.</Text>
       </ScrollView>
+      </View>
     </View>
   );
 }

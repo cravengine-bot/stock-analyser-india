@@ -3,6 +3,7 @@ import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, Pressable, Text, View } from 'react-native';
 import { C } from '../theme';
 import { APP_NAME, APP_TAGLINE, Logo } from './Logo';
+import { Icon } from './Icons';
 
 /** Screen transition: fades in and slides from the given side whenever `k` changes */
 export function Screen({ k, from = 'up', children, style }) {
@@ -60,7 +61,7 @@ export function Pulse({ children, style }) {
 export function TabPop({ on, children }) {
   const s = useRef(new Animated.Value(on ? 1 : 0)).current;
   useEffect(() => { Animated.spring(s, { toValue: on ? 1 : 0, speed: 18, bounciness: 10, useNativeDriver: true }).start(); }, [on]);
-  return <Animated.View style={{ alignItems: 'center', transform: [{ scale: s.interpolate({ inputRange: [0, 1], outputRange: [1, 1.15] }) }, { translateY: s.interpolate({ inputRange: [0, 1], outputRange: [0, -2] }) }] }}>{children}</Animated.View>;
+  return <Animated.View style={{ alignItems: 'center', transform: [{ scale: s.interpolate({ inputRange: [0, 1], outputRange: [1, 1.1] }) }, { translateY: s.interpolate({ inputRange: [0, 1], outputRange: [0, -1] }) }] }}>{children}</Animated.View>;
 }
 
 /** Opening splash: the logo springs in, the name and tagline rise up, and a light bar sweeps underneath */
@@ -125,30 +126,33 @@ export function PricePulse({ value, children, style }) {
   return <Animated.View style={[{ borderRadius: 6, paddingHorizontal: 4, backgroundColor: bg }, style]}>{children}</Animated.View>;
 }
 
-/** Reload button: spins while syncing, then shows a ✓ for a moment */
+/** Reload button: a soft tinted tile with a refresh icon. Spins while syncing, then flips to a green tick */
 export function ReloadButton({ onPress }) {
-  const spin = useRef(new Animated.Value(0)).current, pop = useRef(new Animated.Value(1)).current;
+  const spin = useRef(new Animated.Value(0)).current, pop = useRef(new Animated.Value(1)).current, press = useRef(new Animated.Value(1)).current;
   const [state, setState] = React.useState('idle');
   const go = async () => {
     if (state === 'busy') return;
     setState('busy');
     spin.setValue(0);
-    const loop = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 800, easing: Easing.linear, useNativeDriver: true }));
+    const loop = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 700, easing: Easing.linear, useNativeDriver: true }));
     loop.start();
     try { await onPress?.(); } catch {}
     loop.stop();
     setState('done');
-    pop.setValue(0.6);
-    Animated.spring(pop, { toValue: 1, speed: 20, bounciness: 12, useNativeDriver: true }).start();
-    setTimeout(() => setState('idle'), 1300);
+    pop.setValue(0.4);
+    Animated.spring(pop, { toValue: 1, speed: 18, bounciness: 14, useNativeDriver: true }).start();
+    setTimeout(() => setState('idle'), 1400);
   };
-  const rot = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+  const to = (v) => Animated.spring(press, { toValue: v, speed: 40, bounciness: 6, useNativeDriver: true }).start();
+  const done = state === 'done', tint = done ? C.green : C.blue;
   return (
-    <Pressable onPress={go} hitSlop={10} accessibilityLabel="Reload"
-      style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: C.card, borderWidth: 1, borderColor: C.grid, alignItems: 'center', justifyContent: 'center' }}>
-      {state === 'done'
-        ? <Animated.Text style={{ color: C.green, fontSize: 17, fontWeight: '800', transform: [{ scale: pop }] }}>✓</Animated.Text>
-        : <Animated.Text style={{ color: state === 'busy' ? C.blue : C.text, fontSize: 19, fontWeight: '700', transform: [{ rotate: rot }] }}>↻</Animated.Text>}
+    <Pressable onPress={go} onPressIn={() => to(0.88)} onPressOut={() => to(1)} hitSlop={10} accessibilityLabel="Reload">
+      <Animated.View style={{ width: 40, height: 40, borderRadius: 14, backgroundColor: tint + '22', borderWidth: 1, borderColor: tint + '55',
+        alignItems: 'center', justifyContent: 'center', transform: [{ scale: press }] }}>
+        {done
+          ? <Animated.View style={{ transform: [{ scale: pop }] }}><Icon name="check" color={C.green} size={20} sw={2.6} /></Animated.View>
+          : <Animated.View style={{ transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }}><Icon name="refresh" color={C.blue} size={20} sw={2.2} /></Animated.View>}
+      </Animated.View>
     </Pressable>
   );
 }

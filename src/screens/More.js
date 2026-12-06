@@ -30,8 +30,7 @@ export const MENU = [
 ];
 
 export function MoreScreen({ page, setPage }) {
-  const { openMenu } = useApp();
-  const back = () => setPage(null);
+    const back = () => setPage(null);
   if (page === 'paper') return <PaperPage onBack={back} />;
   if (page === 'alerts') return <AlertsPage onBack={back} />;
   if (page === 'ipo') return <IpoPage onBack={back} />;
@@ -43,12 +42,12 @@ export function MoreScreen({ page, setPage }) {
   if (page === 'updates') return <UpdatesPage onBack={back} />;
   return (
     <View style={{ flex: 1 }}>
-      <TopBar title="More" onMenu={openMenu} />
+      <TopBar title="More" />
       <ScrollView contentContainerStyle={{ padding: 16 }}>
         {MENU.map(([k, label, icon, sub]) => (
           <Pressable key={k} onPress={() => setPage(k)} style={[styles.pick, { flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
-            <Icon name={icon} color={C.blue} />
-            <View style={{ flex: 1 }}><Text style={{ color: C.text, fontWeight: '700' }}>{label}</Text><Text style={styles.small}>{sub}</Text></View>
+            <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: C.blue + '1f', alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} color={C.blue} /></View>
+            <View style={{ flex: 1 }}><Text style={{ color: C.text, fontWeight: '700', fontSize: 15 }}>{label}</Text><Text style={styles.small}>{sub}</Text></View>
             <Text style={{ color: C.muted }}>›</Text>
           </Pressable>
         ))}

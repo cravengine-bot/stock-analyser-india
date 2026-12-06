@@ -9,7 +9,7 @@ import { Badge, Card, LiveLabel, PickCard, QualityTag, Row, showScoreGuide, side
 const SEG = [['intraday', 'Intraday'], ['swing', 'Swing'], ['new', 'New listings']];
 
 export function SetupsScreen() {
-  const { feed, run, openMenu } = useApp();
+  const { feed, run } = useApp();
   const { D, loading, updated, st, reload } = feed;
   const [seg, setSeg] = useState('intraday');
   const [group, setGroup] = useState('best');
@@ -20,7 +20,7 @@ export function SetupsScreen() {
     : seg === 'swing' ? (group === 'best' ? D.swing : D.swingGroups?.[group] || []) : [];
   return (
     <View style={{ flex: 1 }}>
-      <TopBar title="Setups" onMenu={openMenu} sub={D ? scanLine(D) : ''} />
+      <TopBar title="Setups" sub={D ? scanLine(D) : ''} />
       <View style={{ flexDirection: 'row', marginHorizontal: 16, backgroundColor: C.card, borderRadius: 10, padding: 3 }}>
         {SEG.map(([k, l]) => (
           <Pressable key={k} onPress={() => setSeg(k)} style={{ flex: 1, paddingVertical: 8, borderRadius: 8, backgroundColor: seg === k ? C.blue : 'transparent', alignItems: 'center' }}>

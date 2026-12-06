@@ -11,6 +11,8 @@ export function Icon({ name, size = 22, color = C.text, sw = 1.8 }) {
       {name === 'setups' && <><Path d="M3 17l5-5 4 4 8-8" {...p} /><Path d="M15 8h5v5" {...p} /></>}
       {name === 'search' && <><Circle cx="11" cy="11" r="6.5" {...p} /><Line x1="16" y1="16" x2="21" y2="21" {...p} /></>}
       {name === 'star' && <Path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" {...p} />}
+      {name === 'refresh' && <><Path d="M20 12a8 8 0 1 1-2.6-5.9" {...p} /><Path d="M20 4v5h-5" {...p} /></>}
+      {name === 'check' && <Path d="M5 12.5l4.5 4.5L19 7.5" {...p} />}
       {name === 'menu' && <><Line x1="4" y1="7" x2="20" y2="7" {...p} /><Line x1="4" y1="12" x2="20" y2="12" {...p} /><Line x1="4" y1="17" x2="20" y2="17" {...p} /></>}
       {name === 'back' && <Path d="M15 5l-7 7 7 7" {...p} />}
       {name === 'bell' && <><Path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z" {...p} /><Path d="M10 20a2 2 0 004 0" {...p} /></>}
