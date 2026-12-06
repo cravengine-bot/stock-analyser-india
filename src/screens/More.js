@@ -329,8 +329,51 @@ function TrackPage({ onBack }) {
       <TopBar title="Track record" onBack={onBack} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 30 }}>
         {feed.D ? <TrackCard D={feed.D} full /> : <Text style={styles.muted}>Loading…</Text>}
+        {feed.D && <TrackDays days={feed.D.trackDays} />}
       </ScrollView>
     </View>
+  );
+}
+
+// Day-by-day pass/fail of the morning picks, last 30 days (computed in the morning scan, same on every phone).
+const VERDICT = { pass: ['Passed', C.green], fail: ['Failed', C.red], 'no trade': ['No trade', C.muted], pending: ['Pending', C.amber] };
+function TrackDays({ days }) {
+  const [open, setOpen] = useState(null);
+  if (!days) return <Card title="Daily results (last 30 days)" style={{ marginTop: 14 }}><Text style={styles.muted}>Daily results appear after the next morning scan.</Text></Card>;
+  const tot = days.reduce((a, d) => ({ p: a.p + d.passed, f: a.f + d.failed }), { p: 0, f: 0 });
+  return (
+    <Card title="Daily results (last 30 days)" style={{ marginTop: 14 }}>
+      <Text style={{ color: C.text, fontSize: 13 }}>
+        <Text style={{ color: C.green }}>{tot.p} passed</Text> · <Text style={{ color: C.red }}>{tot.f} failed</Text>
+        {tot.p + tot.f > 0 ? ` · ${Math.round((100 * tot.p) / (tot.p + tot.f))}% passed` : ''}
+      </Text>
+      <Text style={styles.small}>Passed = the trade made money, failed = it lost money. "No trade" means the entry price was never reached. Each day drops off after 30 days. Tap a day for the reasons.</Text>
+      {days.length === 0 && <Text style={styles.muted}>No checked days yet.</Text>}
+      {days.map((d) => (
+        <View key={d.session} style={{ marginTop: 10 }}>
+          <Pressable onPress={() => setOpen(open === d.session ? null : d.session)}>
+            <Text style={{ color: C.text, fontSize: 13, fontWeight: '600' }}>
+              {dayName(d.session)}  <Text style={{ color: C.green }}>✓ {d.passed}</Text>  <Text style={{ color: C.red }}>✗ {d.failed}</Text>
+              <Text style={{ color: C.muted, fontWeight: '400' }}>  · {d.noTrade} no trade{d.pending ? ` · ${d.pending} pending` : ''}  {open === d.session ? '▲' : '▼'}</Text>
+            </Text>
+          </Pressable>
+          {open === d.session && [['Intraday', d.intraday], ['Swing', d.swing]].map(([label, list]) => list.length > 0 && (
+            <View key={label} style={{ marginTop: 4 }}>
+              <Text style={styles.small}>{label}</Text>
+              {list.map((p, i) => {
+                const [vt, vc] = VERDICT[p.verdict] || VERDICT.pending;
+                return (
+                  <View key={p.sym + i} style={{ marginTop: 4, paddingLeft: 8, borderLeftWidth: 2, borderLeftColor: vc }}>
+                    <Text style={{ color: C.text, fontSize: 12 }}>{p.sym} {p.side === 'SELL' ? 'sell' : 'buy'} · <Text style={{ color: vc }}>{vt}</Text></Text>
+                    <Text style={[styles.small, { marginTop: 1 }]}>{p.why}</Text>
+                  </View>
+                );
+              })}
+            </View>
+          ))}
+        </View>
+      ))}
+    </Card>
   );
 }
 

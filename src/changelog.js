@@ -1,5 +1,8 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '4.5.0': [
+    'Track record now shows every day of the last 30 days: how many morning picks passed, failed or never triggered, with a plain reason for each pick. Open More → Track record and tap a day.',
+  ],
   '4.4.0': [
     'Upstox live data: add your Upstox token in More → Upstox live data, and the watchlist, alerts and paper trading get live prices from Upstox.',
     'No token? Nothing changes: prices still come from NSE and Yahoo. The token stays only on your phone.',
