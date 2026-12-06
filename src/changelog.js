@@ -1,5 +1,9 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '4.4.0': [
+    'Upstox live data: add your Upstox token in More → Upstox live data, and the watchlist, alerts and paper trading get live prices from Upstox.',
+    'No token? Nothing changes: prices still come from NSE and Yahoo. The token stays only on your phone.',
+  ],
   '4.3.1': [
     'Test of the new small updates: if you can read this, the 1–2 MB update reached your phone without a reinstall. 🎯',
     'More → App updates now shows the version of the app\'s code (4.3.1) separately from the Android app version (4.3.0).',

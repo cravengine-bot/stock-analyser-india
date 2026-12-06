@@ -46,6 +46,7 @@ jobs:
         run: node /tmp/scan.mjs out
         env:
           BARS_CACHE: cache/bars
+          UPSTOX_TOKEN: ${{ secrets.UPSTOX_TOKEN }}
       - name: Publish results
         working-directory: out
         env:

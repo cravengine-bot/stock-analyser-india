@@ -6,6 +6,7 @@
 // The phone adds the LIVE pre-market global cue (US futures, Asian markets) when the home page opens.
 // Output: latest.json, market.json, history.json (published to the data branch / data repo).
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import path from 'node:path';
 import { googleNews, istNow } from '../src/engine/data.js';
 import { addIndicators, supportResistance } from '../src/engine/indicators.js';
@@ -270,11 +271,32 @@ const topByGroup = (picks, per) => {
   return g;
 };
 
+// Upstox: symbol → instrument key map for the phone's live quotes (public file, no token needed),
+// and a check that the UPSTOX_TOKEN secret works when it is set. Failures never stop the scan.
+async function upstoxSetup() {
+  try {
+    const r = await fetch('https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz');
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const all = JSON.parse(zlib.gunzipSync(Buffer.from(await r.arrayBuffer())).toString());
+    const keys = Object.fromEntries(all.filter((x) => x.segment === 'NSE_EQ' && ['EQ', 'BE', 'SM', 'ST'].includes(x.instrument_type)).map((x) => [x.trading_symbol, x.instrument_key]));
+    fs.writeFileSync(path.join(OUT, 'upstox-keys.json'), JSON.stringify(keys));
+    log(`Upstox symbol list: ${Object.keys(keys).length} NSE stocks`);
+  } catch (e) { log('! Upstox symbol list', e.message); }
+  const t = process.env.UPSTOX_TOKEN;
+  if (!t) { log('Upstox token not set — using NSE only.'); return; }
+  try {
+    const r = await fetch('https://api.upstox.com/v2/market-quote/ltp?instrument_key=' + encodeURIComponent('NSE_INDEX|Nifty 50'), { headers: { Accept: 'application/json', Authorization: `Bearer ${t}` } });
+    const j = await r.json();
+    log(r.ok ? `Upstox token works (Nifty 50 ${Object.values(j.data || {})[0]?.last_price})` : `! Upstox token: ${j.errors?.[0]?.message || r.status}`);
+  } catch (e) { log('! Upstox token check', e.message); }
+}
+
 async function main() {
   const t0 = Date.now();
   const todayIst = istNow().toISOString().slice(0, 10);
   if (process.env.GITHUB_EVENT_NAME === 'schedule' && !isTradingDay(todayIst)) { log(`${todayIst} is not a trading day — skipping the scan.`); return; }
   const session = sessionDate();
+  await upstoxSetup();
 
   // Universe: official Nifty 500 list (falls back to the bundled Nifty 100)
   try {
