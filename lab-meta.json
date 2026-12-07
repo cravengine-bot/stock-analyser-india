@@ -1,0 +1,1 @@
+{"stocks":97,"nI":76242,"nS":46400,"errors":["TMPV: 275 bars","LTIM: 0 bars"],"labFrom":"2025-04-25","labTo":"2026-12-07","I_TARGETS":[0.75,1,1.5,2,3],"I_STOPS":["range",0.75,1.25],"S_TARGETS":[3,5,8,10],"S_STOPS":[3,5,8],"S_HOLD":15,"I_COST":0.15,"S_COST":0.35}
