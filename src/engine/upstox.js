@@ -115,3 +115,15 @@ export async function upstoxIntraday(symbol, minutes = 5) {
   return (data?.candles || []).map((c) => ({ t: Math.floor((typeof c[0] === 'number' ? (c[0] < 1e12 ? c[0] * 1000 : c[0]) : Date.parse(c[0])) / 1000), o: c[1], h: c[2], l: c[3], c: c[4], v: c[5] || 0 }))
     .filter((b) => [b.o, b.h, b.l, b.c].every(Number.isFinite)).sort((a, b) => a.t - b.t);
 }
+
+/** Today's 5-minute candles for an Upstox instrument key, oldest first, with m = minutes after midnight IST. */
+export async function upstoxIntradayKey(key) {
+  const t = await upstoxToken();
+  if (!t || !key) return [];
+  const data = await get(`/v3/historical-candle/intraday/${encodeURIComponent(key)}/minutes/5`, t);
+  return (data?.candles || []).map((c) => {
+    const ms = typeof c[0] === 'number' ? (c[0] < 1e12 ? c[0] * 1000 : c[0]) : Date.parse(c[0]);
+    const d = new Date(ms + 19800000);
+    return { m: d.getUTCHours() * 60 + d.getUTCMinutes(), day: d.toISOString().slice(0, 10), o: c[1], h: c[2], l: c[3], c: c[4], v: c[5] || 0 };
+  }).filter((b) => [b.o, b.h, b.l, b.c].every(Number.isFinite)).sort((a, b) => a.m - b.m);
+}

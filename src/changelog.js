@@ -1,5 +1,11 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '5.4.0': [
+    'New swing picks: a model trained on 6 years of NSE data picks up to 3 stocks a day that aim for +5% within 3 weeks (stop -8%). In the last 6 months, which the model never saw, 53% of its picks reached +5%.',
+    'New 9:30 intraday buys: at 9:30 AM the app checks the first 15 minutes of trading and picks up to 3 stocks. Buy when the price goes above the 9:15-9:30 high; target +0.75%, stop -1.25%. In the last 6 months 57% reached the target. Needs your Upstox key (More -> Upstox live data).',
+    'A notification at 9:30 AM when the intraday picks are ready.',
+    'Old intraday buy and sell picks are removed from Home: they did not hold up in testing.',
+  ],
   '5.3.0': [
     'New look: the "Marigold night" colours (warm saffron accent, jade for gains, rose for losses) in dark and light, a new Arth logo and a new app icon.',
     'Smarter sell picks: intraday sells must now pass a Target-1 filter, a model trained on thousands of past trades. On the last 6 months it raised how often Target 1 was hit (16% to 21%) and the profit per trade.',

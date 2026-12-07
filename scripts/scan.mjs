@@ -19,6 +19,8 @@ import { deals, deliveryStats, etfList, foSummary, nifty500, participantOI, rece
 import { costR } from '../src/engine/costs.js';
 import { metaFeatures, metaPredict } from '../src/engine/meta.js';
 import META from '../src/engine/metaModel.json' with { type: 'json' };
+import BIGM from '../src/engine/bigModels.json' with { type: 'json' };
+import { BIG, first15, intraday930, intradayNight, marketCtx, predictTrees, swingFeatures } from '../src/engine/bigmove.js';
 import {
   backtestIntraday, backtestSwing, cpr, ewmaVariance, fastRange, intradayPlanFrom, intradayScore,
   prepareSwingContext, swingPlanFrom, swingScore,
@@ -354,6 +356,16 @@ function simulateDaily(p, d) {
   return { result: 'Closed', r: r2((fill - d.c) / R) };
 }
 function simulateSwing(p, bars) {
+  if (p.style === 'nextOpen') { // big-move swing: bought at the first open, Target 1 / stop as % of that fill
+    if (!bars.length) return { result: 'Waiting for entry', final: false };
+    const fill = bars[0].o, t1 = fill * (1 + BIG.swing.targetPct / 100), stop = fill * (1 - BIG.swing.stopPct / 100), R = fill - stop;
+    for (let j = 0; j < Math.min(BIG.swing.hold + 1, bars.length); j++) {
+      if (bars[j].l <= stop) return { result: 'Stop', r: r2((stop - fill) / R), final: true, days: j, fill: r2(fill) };
+      if (bars[j].h >= t1) return { result: 'Target 1', r: r2((t1 - fill) / R), final: true, days: j, fill: r2(fill) };
+    }
+    const done = bars.length > BIG.swing.hold, last = bars[Math.min(BIG.swing.hold, bars.length - 1)];
+    return { result: done ? 'Time exit' : 'Open', r: r2((last.c - fill) / R), final: done, days: Math.min(BIG.swing.hold, bars.length - 1), fill: r2(fill) };
+  }
   const R = p.entry - p.stop, breakout = p.headline?.startsWith('Breakout');
   let k = 0, fill = null;
   for (; k < Math.min(5, bars.length); k++) if (breakout ? bars[k].h >= p.entry : bars[k].l <= p.entry) { fill = breakout ? Math.max(p.entry, bars[k].o) : Math.min(p.entry, bars[k].o); break; }
@@ -550,6 +562,100 @@ async function upstoxSetup() {
   } catch (e) { log('! Upstox token check', e.message); }
 }
 
+// ---------------------------------------------------------------- big-move picks
+// Upstox 5-minute candles for a date range, grouped by day (needs UPSTOX_TOKEN)
+async function upstoxRange(key, from, to) {
+  const t = process.env.UPSTOX_TOKEN; if (!t || !key) return {};
+  const r = await fetch(`https://api.upstox.com/v3/historical-candle/${encodeURIComponent(key)}/minutes/5/${to}/${from}`, { headers: { Accept: 'application/json', Authorization: `Bearer ${t}` } });
+  if (!r.ok) throw new Error(`Upstox 5m HTTP ${r.status}`);
+  const out = {};
+  for (const c of (await r.json())?.data?.candles || []) {
+    const d = new Date(Date.parse(c[0]) + 19800000), day = d.toISOString().slice(0, 10);
+    (out[day] ||= []).push({ m: d.getUTCHours() * 60 + d.getUTCMinutes(), o: c[1], h: c[2], l: c[3], c: c[4], v: c[5] || 0 });
+  }
+  for (const k of Object.keys(out)) out[k].sort((a, b) => a.m - b.m);
+  return out;
+}
+async function bigMovePicks(results, ctx, session) {
+  let vixByDate = {};
+  try { vixByDate = Object.fromEntries((await nseIndexHistory('India VIX', 1)).map((b) => [b.date, b.c])); } catch (e) { log('! VIX history', e.message); }
+  const M = marketCtx(ctx.nifty, vixByDate);
+  const uni = results.filter((r) => NIFTY100.stocks[r.sym] && r.bars.length > 260);
+  // ---- swing: model probability for every Nifty 100 stock; top 3 above the cut-off, liquid, at most one per sector
+  const S = BIGM.swing, sc = [];
+  for (const r of uni) { try { sc.push({ r, p: predictTrees(S, swingFeatures(r.bars, r.I, r.i, M, r.sctx)) }); } catch (e) { if (errCount++ < 10) log('! swing model', r.sym, e.message); } }
+  sc.sort((a, b) => b.p - a.p);
+  log(`Big-move swing: top chances ${sc.slice(0, 5).map((x) => `${x.r.sym} ${Math.round(100 * x.p)}%`).join(', ')} (cut-off ${Math.round(100 * S.threshold)}%)`);
+  const seen = new Set(), swing = [];
+  for (const { r, p } of sc) {
+    if (p < S.threshold || swing.length >= BIG.swing.topN) break;
+    if (r.turnoverCr < STRICT.minTurnoverCr || seen.has(r.sector) || r.corpAction) continue;
+    seen.add(r.sector);
+    const c = r2(r.price), t1 = r2(c * (1 + BIG.swing.targetPct / 100)), stop = r2(c * (1 - BIG.swing.stopPct / 100));
+    swing.push({
+      sym: r.sym, ysym: r.ysym, name: NAMES[r.sym] || r.sym, sector: r.sector, price: c, group: groupOf(c), side: 'BUY', style: 'nextOpen', model: 'big-swing',
+      chance: r2(100 * p), quality: r2(100 * p), pickScore: r2(100 * p), entry: c, entryZone: [r2(c * 0.99), r2(c * 1.01)], stop, targets: [t1, r2(c * 1.08)], rr: r2(BIG.swing.targetPct / BIG.swing.stopPct),
+      headline: `Buy at the next open, aim for +${BIG.swing.targetPct}% within 3 weeks`,
+      note: `Buy at the market open (around ₹${c}). Sell at Target 1 ₹${t1} (+${BIG.swing.targetPct}%). Exit if the price falls to ₹${stop} (−${BIG.swing.stopPct}%), or after 15 trading days. Levels move with your actual buy price.`,
+      horizon: 'Hold up to 15 trading days (about 3 weeks).',
+      why: [`Model: ${Math.round(100 * p)}% chance of reaching +${BIG.swing.targetPct}% before −${BIG.swing.stopPct}% (cut-off ${Math.round(100 * S.threshold)}%)`, 'On the locked last 6 months, 53% of these picks reached Target 1', `Trend: ${r2(100 * (r.price / r.bars[Math.max(0, r.i - 20)].c - 1))}% in a month`],
+      backtest: { trades: 30, t1HitRate: 53.3, note: 'Locked 6-month test of the model' },
+    });
+  }
+  // ---- intraday: night clues for every Nifty 100 stock, finished on the phone at 9:30 with the 9:15–9:30 candle
+  const lastDate = uni[0]?.bars[uni[0].i].date, from = new Date(Date.parse(lastDate) - 30 * 864e5).toISOString().slice(0, 10);
+  const cands = [], prevPicks = [], I9 = BIGM.intraday;
+  let niftyDays = {};
+  try { niftyDays = await upstoxRange('NSE_INDEX|Nifty 50', from, lastDate); } catch (e) { log('! Nifty 5m', e.message); }
+  const nIdx = M.niftyIdx[lastDate], niftyPrevOfLast = M.nifty[nIdx - 1]?.c;
+  await pool(uni, 4, async (r) => {
+    let days = {};
+    try { days = await upstoxRange(UPSTOX_KEYS[r.sym], from, lastDate); } catch (e) { if (errCount++ < 10) log('! 5m', r.sym, e.message); }
+    const ds = Object.keys(days).sort(), v15 = (d) => first15(days[d]).reduce((a, b) => a + b.v, 0);
+    const avgBefore = (d) => { const prev = ds.filter((x) => x < d && first15(days[x]).length >= 2).slice(-20); return prev.length ? prev.reduce((a, x) => a + v15(x), 0) / prev.length : null; };
+    const N = intradayNight(r.bars, r.I, r.i, M, r.P);
+    cands.push({ sym: r.sym, ysym: r.ysym, key: UPSTOX_KEYS[r.sym], name: NAMES[r.sym] || r.sym, sector: r.sector, price: r2(r.price), turnoverCr: r2(r.turnoverCr), N, vol15Avg: avgBefore('9999') });
+    // the last completed session, replayed as the phone saw it at 9:30
+    const day = days[lastDate], f15 = day ? first15(day) : [];
+    if (f15.length >= 2 && r.i > 0) {
+      const Np = intradayNight(r.bars, r.I, r.i - 1, M, r.P);
+      const p = predictTrees(I9, intraday930(Np, f15, avgBefore(lastDate), first15(niftyDays[lastDate] || []), niftyPrevOfLast));
+      prevPicks.push({ r, p, day, f15 });
+    }
+  });
+  // previous session's picks and outcomes (same rules as the lab: break of the 9:15–9:30 high, 9:30–11:30)
+  let prev930 = null;
+  if (prevPicks.length) {
+    const chosen = prevPicks.filter((x) => x.p >= I9.threshold && x.r.turnoverCr >= STRICT.minTurnoverCr).sort((a, b) => b.p - a.p).slice(0, BIG.intraday.topN);
+    const picks = chosen.map(({ r, p, day, f15 }) => {
+      const h15 = Math.max(...f15.map((b) => b.h)), entry = r2(h15), t1 = r2(h15 * (1 + BIG.intraday.targetPct / 100)), stop = r2(h15 * (1 - BIG.intraday.stopPct / 100));
+      const pick = { sym: r.sym, ysym: r.ysym, price: r2(r.bars[r.i - 1]?.c), sector: r.sector, side: 'BUY', style: 'orb930', entry, stop, targets: [t1], chance: r2(100 * p), btT1: 57 };
+      const k = day.findIndex((b) => b.m >= BIG.intraday.from && b.m < BIG.intraday.until && b.h > h15);
+      const hh = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      if (k < 0) pick.outcome = { result: 'Not filled', r: 0, window: true, method: '5m' };
+      else {
+        const fill = Math.max(h15, day[k].o), T = fill * (1 + BIG.intraday.targetPct / 100), St = fill * (1 - BIG.intraday.stopPct / 100), R = fill - St;
+        pick.outcome = null;
+        for (let j = k; j < day.length && day[j].m < 915; j++) {
+          if (day[j].l <= St) { pick.outcome = { result: 'Stop', r: -1, filledAt: hh(day[k].m), exitAt: hh(day[j].m), method: '5m' }; break; }
+          if (day[j].h >= T) { pick.outcome = { result: 'Target 1', r: r2((T - fill) / R), filledAt: hh(day[k].m), exitAt: hh(day[j].m), method: '5m' }; break; }
+        }
+        if (!pick.outcome) { const last = day.filter((b) => b.m < 915).pop(); pick.outcome = { result: 'Closed', r: r2((last.c - fill) / R), filledAt: hh(day[k].m), exitAt: '15:15', method: '5m' }; }
+      }
+      const b = r.bars[r.i]; pick.outcome.bar = { o: r2(b.o), h: r2(b.h), l: r2(b.l), c: r2(b.c) };
+      return pick;
+    });
+    prev930 = { session: lastDate, picks };
+    log(`9:30 picks for ${lastDate}: ${picks.map((p) => `${p.sym} ${p.outcome.result}`).join(', ') || 'none above the cut-off'}`);
+  }
+  const at930 = {
+    session, threshold: I9.threshold, topN: BIG.intraday.topN, targetPct: BIG.intraday.targetPct, stopPct: BIG.intraday.stopPct, minTurnoverCr: STRICT.minTurnoverCr,
+    niftyKey: 'NSE_INDEX|Nifty 50', niftyPrevClose: M.nifty[M.nifty.length - 1].c, cands: cands.filter((c) => c.key),
+  };
+  log(`Big-move: ${swing.length} swing picks, ${at930.cands.length} intraday candidates for 9:30`);
+  return { swing, at930, prev930 };
+}
+
 async function main() {
   const t0 = Date.now();
   const todayIst = istNow().toISOString().slice(0, 10);
@@ -690,23 +796,33 @@ async function main() {
   swingPicks.splice(0, Infinity, ...capBySector(swingPicks, STRICT.maxSwing));
   log(`Strict gate: ${gateLog.illiquid} stocks below ₹${STRICT.minTurnoverCr} cr daily turnover skipped`);
   // Pools are wider than what's shown: the phone re-ranks with the live pre-market cue and shows up to 6 per group.
-  const iGroups = topByGroup(intradayPicks, 9), sGroups = topByGroup(swingPicks, 6);
-  const longs = intradayPicks.slice(0, 10), shorts = shortPicks.slice(0, 10), sGroupsShort = topByGroup(shortPicks, 9);
+
+  // ---------------------------------------------------------------- big-move picks (owner's choice, 8 Dec 2026)
+  // Models from the big-movers lab (LightGBM, checked on a locked 6 months). They replace the older pick rules:
+  //  swing = buy at the next open, +5% Target 1, −8% stop, up to 15 sessions (53% reached Target 1 in the locked test)
+  //  intraday = chosen at 9:30 on the phone, buy above the 9:15–9:30 high, +0.75% / −1.25% (57% in the locked test)
+  const big = await bigMovePicks(results, ctx, session);
+  swingPicks.splice(0, Infinity, ...big.swing);
+  intradayPicks.splice(0, Infinity); shortPicks.splice(0, Infinity);
 
   // New listings (< 260 sessions), mainboard + SME
   const newListings = (await pool(listings.slice(0, 60).map((L) => [L.sym, L]), 3, async ([, L]) => analyseNewListing(L, ctx, session))).filter((x) => x && !x.error)
     .sort((a, b) => (b.quality ?? -1) - (a.quality ?? -1));
 
+  const iGroups = topByGroup(intradayPicks, 9), sGroups = topByGroup(swingPicks, 6);
+  const longs = intradayPicks.slice(0, 10), shorts = shortPicks.slice(0, 10), sGroupsShort = topByGroup(shortPicks, 9);
   const movers = [...results].sort((a, b) => b.d1 - a.d1);
   const histFile = path.join(OUT, 'history.json');
   const history = fs.existsSync(histFile) ? JSON.parse(fs.readFileSync(histFile, 'utf8')) : { days: [] };
   log('Evaluating previous picks…');
   await evaluateHistory(history, session);
+  // the previous session's 9:30 picks, rebuilt exactly as the phone chose them, with their 5-minute outcome
+  if (big.prev930) { const d = history.days.find((x) => x.session === big.prev930.session); if (d) d.intraday = big.prev930.picks; }
   history.days = history.days.filter((d) => d.session !== session);
   history.days.push({
     session, generatedAt: new Date().toISOString(),
     intraday: [...longs.slice(0, 6), ...shorts.slice(0, 4)].map((p) => ({ sym: p.sym, ysym: p.ysym, price: p.price, sector: p.sector, side: p.side, style: p.style, chaseMax: p.chaseMax, targetR: p.targetR, entry: p.entry, stop: p.stop, targets: p.targets, quality: p.quality, baseScore: p.baseScore, btT1: p.sideBacktest?.t1Rate, shadow: p.shadow })),
-    swing: swingPicks.slice(0, 6).map((p) => ({ sym: p.sym, ysym: p.ysym, price: p.price, sector: p.sector, side: p.side, headline: p.headline, entry: p.entry, stop: p.stop, targets: p.targets, quality: p.quality, btT1: p.backtest?.t1HitRate })),
+    swing: swingPicks.slice(0, 6).map((p) => ({ sym: p.sym, ysym: p.ysym, price: p.price, sector: p.sector, side: p.side, style: p.style, headline: p.headline, entry: p.entry, stop: p.stop, targets: p.targets, quality: p.quality, chance: p.chance, btT1: p.backtest?.t1HitRate })),
   });
   // every pick is kept permanently (all-time track record)
 
@@ -724,7 +840,7 @@ async function main() {
       nifty: fo.bySymbol.NIFTY ? { pcr: fo.bySymbol.NIFTY.pcr, maxPain: fo.bySymbol.NIFTY.maxPain, callWall: fo.bySymbol.NIFTY.callWall, putWall: fo.bySymbol.NIFTY.putWall } : null,
       bankNifty: fo.bySymbol.BANKNIFTY ? { pcr: fo.bySymbol.BANKNIFTY.pcr, maxPain: fo.bySymbol.BANKNIFTY.maxPain, callWall: fo.bySymbol.BANKNIFTY.callWall, putWall: fo.bySymbol.BANKNIFTY.putWall } : null,
     },
-    intraday: { longs, shorts, groups: iGroups, shortGroups: sGroupsShort },
+    intraday: { longs, shorts, groups: iGroups, shortGroups: sGroupsShort, at930: big.at930 },
     swing: swingPicks.slice(0, 6), swingGroups: sGroups,
     newListings: newListings.slice(0, 20),
     trackRecord: trackRecord(history.days.filter((d) => d.session < session)),
@@ -737,7 +853,8 @@ async function main() {
     drift: driftCheck(history.days.filter((d) => d.session < session)),
     experiments: experimentStats(history.days.filter((d) => d.session < session)),
     strict: STRICT,
-    method: 'Only stocks that pass a strict bar reach this list. Intraday buys need setup quality 80+ (the only buy version that did not lose money on the last 6 months of NSE history). Intraday sells must also pass the Target-1 filter (a model trained on past trades). Then: setup quality 70+, at least 15 backtested trades with positive average R, profit factor 1.3+, Target 1 reached first in at least 30% of past trades, ₹10 crore+ daily turnover; at most one pick per sector, 3 buys, 2 sells and 3 swing picks a day. Some days show none. Ranking: technical setup quality 36%, backtested edge 15%, news & catalysts 14%, live pre-market global cue 12% (on your phone), sector strength 9%, market trend 6%, F&O & delivery 5%, volume 3%. Swing: technical + sentiment quality 55% (includes delivery trend, F&O build-up, bulk deals), backtested edge 15%, news 15%, sector 10%, market trend 5%.',
+    big: { swing: { ...BIG.swing, lockedHit: 53.3, lockedPicks: 30 }, intraday: { ...BIG.intraday, lockedHit: 57.0, lockedPicks: 86 }, source: BIGM.swing.source },
+    method: 'Swing picks come from a model trained on 5 years of NSE history: buy at the next open, Target 1 +5%, stop −8%, hold up to 15 sessions (53% reached Target 1 on the locked last 6 months). Intraday buys are chosen at 9:30 AM on your phone from the 9:15–9:30 candle: buy above that candle\'s high before 11:30, Target 1 +0.75%, stop −1.25% (57% reached Target 1 on the locked 6 months). Older rules:  a strict bar reach this list. Intraday buys need setup quality 80+ (the only buy version that did not lose money on the last 6 months of NSE history). Intraday sells must also pass the Target-1 filter (a model trained on past trades). Then: setup quality 70+, at least 15 backtested trades with positive average R, profit factor 1.3+, Target 1 reached first in at least 30% of past trades, ₹10 crore+ daily turnover; at most one pick per sector, 3 buys, 2 sells and 3 swing picks a day. Some days show none. Ranking: technical setup quality 36%, backtested edge 15%, news & catalysts 14%, live pre-market global cue 12% (on your phone), sector strength 9%, market trend 6%, F&O & delivery 5%, volume 3%. Swing: technical + sentiment quality 55% (includes delivery trend, F&O build-up, bulk deals), backtested edge 15%, news 15%, sector 10%, market trend 5%.',
     excludedForCorporateActions: prelim.filter(({ r }) => r.corpAction).map(({ r }) => ({ sym: r.sym, action: r.corpAction, dates: r.corpActionDates })),
     disclaimer: 'Rules-based technical setups for education and research. Not investment advice. Past results do not guarantee future performance.',
   };
