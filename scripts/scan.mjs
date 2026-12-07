@@ -262,26 +262,46 @@ function simulateSwing(p, bars) {
   const last = bars[Math.min(k + 15, bars.length - 1)], done = bars.length - k > 15;
   return { result: done ? 'Time exit' : 'Open', r: r2((last.c - fill) / R), final: done, days: Math.min(15, bars.length - 1 - k) };
 }
-const NOT_TRADES = ['Not filled', 'Not triggered', 'Skipped (gapped above entry)', 'no data', 'Waiting for entry', 'Open', 'Skipped (gapped past stop)'];
 function trackRecord(days) {
   const stat = (arr) => {
-    const done = arr.filter((p) => p.outcome && p.outcome.r != null && !NOT_TRADES.includes(p.outcome.result));
+    // Only two outcomes: a WIN (entry filled and Target 1 reached) or a LOSS (everything else).
+    const done = arr.filter((p) => ['pass', 'fail'].includes(verdict(p.outcome)));
     if (!done.length) return { trades: 0 };
-    const wins = done.filter((p) => p.outcome.r > 0).length;
-    return { trades: done.length, winRate: r2((100 * wins) / done.length), avgR: r2(done.reduce((s, p) => s + p.outcome.r, 0) / done.length), totalR: r2(done.reduce((s, p) => s + p.outcome.r, 0)) };
+    const wins = done.filter((p) => verdict(p.outcome) === 'pass').length;
+    const sumR = done.reduce((s, p) => s + (p.outcome.r ?? 0), 0);
+    const lossReasons = {};
+    for (const p of done) if (verdict(p.outcome) === 'fail') { const k = lossReason(p.outcome); lossReasons[k] = (lossReasons[k] || 0) + 1; }
+    return { trades: done.length, wins, losses: done.length - wins, winRate: r2((100 * wins) / done.length), avgR: r2(sumR / done.length), totalR: r2(sumR), lossReasons };
   };
   const last = days.slice(-30);
-  return { intraday: stat(last.flatMap((d) => d.intraday || [])), swing: stat(last.flatMap((d) => d.swing || [])), sessions: last.length, method: 'Checked against NSE daily candles; when a day touched both the stop and Target 1, it counts as a stop.' };
+  return { intraday: stat(last.flatMap((d) => d.intraday || [])), swing: stat(last.flatMap((d) => d.swing || [])), sessions: last.length, method: 'WIN = entry filled and Target 1 reached. Everything else is a LOSS. Checked against NSE daily candles; when a day touched both the stop and Target 1, it counts as a stop.' };
 }
 
 // 30-day pass/fail log for the phone: one entry per morning, with a plain reason per pick.
 // A day drops off once it is more than 30 calendar days old.
 const PENDING = ['Waiting for entry', 'Open'];
+// WIN = entry filled and Target 1 reached. Every other finished pick is a LOSS.
 function verdict(o) {
-  if (!o) return 'pending';
-  if (PENDING.includes(o.result)) return 'pending';
-  if (NOT_TRADES.includes(o.result) || o.r == null) return 'no trade';
-  return o.r > 0 ? 'pass' : 'fail';
+  if (!o || PENDING.includes(o.result)) return 'pending';
+  return o.result === 'Target 1' ? 'pass' : 'fail';
+}
+// Sub-reason for a LOSS (shown on the Track record page)
+const LOSS_LABELS = {
+  entry: 'Entry never reached',
+  gap: 'Gapped past stop',
+  stop: 'Stop hit first',
+  closed: 'Closed without reaching target',
+  time: 'Time exit, no target in 15 sessions',
+  nodata: 'No price data',
+};
+function lossReason(o) {
+  const r = o?.result;
+  if (['Not filled', 'Not triggered', 'Skipped (gapped above entry)'].includes(r)) return 'entry';
+  if (r === 'Skipped (gapped past stop)') return 'gap';
+  if (r === 'Stop') return 'stop';
+  if (r === 'Time exit') return 'time';
+  if (r === 'no data' || !o) return 'nodata';
+  return 'closed';
 }
 function explain(p, kind) {
   const o = p.outcome, b = o?.bar, t1 = p.targets?.[0], buy = p.side !== 'SELL';
@@ -307,10 +327,13 @@ function explain(p, kind) {
 function trackDays(days, session) {
   const cutoff = new Date(Date.parse(session) - 30 * 864e5).toISOString().slice(0, 10);
   return days.filter((d) => d.session < session && d.session >= cutoff).reverse().map((d) => {
-    const row = (kind) => (p) => ({ sym: p.sym, side: p.side || 'BUY', entry: p.entry, stop: p.stop, target: p.targets?.[0], result: p.outcome?.result || 'Not checked', r: p.outcome?.r ?? null, verdict: verdict(p.outcome), why: explain(p, kind) });
+    const row = (kind) => (p) => {
+      const v = verdict(p.outcome), lr = v === 'fail' ? lossReason(p.outcome) : null;
+      return { sym: p.sym, side: p.side || 'BUY', entry: p.entry, stop: p.stop, target: p.targets?.[0], result: p.outcome?.result || 'Not checked', r: p.outcome?.r ?? null, verdict: v, lossReason: lr, lossLabel: lr ? LOSS_LABELS[lr] : null, why: explain(p, kind) };
+    };
     const intraday = (d.intraday || []).map(row('intraday')), swing = (d.swing || []).map(row('swing'));
     const all = [...intraday, ...swing], n = (v) => all.filter((x) => x.verdict === v).length;
-    return { session: d.session, passed: n('pass'), failed: n('fail'), noTrade: n('no trade'), pending: n('pending'), intraday, swing };
+    return { session: d.session, passed: n('pass'), failed: n('fail'), pending: n('pending'), intraday, swing };
   });
 }
 

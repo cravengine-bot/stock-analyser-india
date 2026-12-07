@@ -1,5 +1,10 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '5.0.4': [
+    'Track record now has two results only: WIN (entry reached and Target 1 hit) or LOSS.',
+    'Every loss shows its reason: entry never reached, gapped past stop, stop hit first, closed without target, or time exit.',
+    'Track record page redesigned: a summary for intraday and swing, a breakdown of why picks lost, and a day-by-day list.',
+  ],
   '5.0.3': [
     'Stock pages: no more blinking while you scroll. The price card now glides up into the slim bar without the page redrawing.',
     'Vibration only happens when you actually tap to open something, not when your finger touches a stock while scrolling.',

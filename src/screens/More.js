@@ -498,21 +498,92 @@ function HolidaysPage({ onBack }) {
   );
 }
 
+const LOSS_ORDER = ['entry', 'gap', 'stop', 'closed', 'time', 'nodata'];
+const LOSS_TEXT = {
+  entry: 'Entry never reached',
+  gap: 'Gapped past stop',
+  stop: 'Stop hit first',
+  closed: 'Closed without reaching target',
+  time: 'Time exit, no target in 15 sessions',
+  nodata: 'No price data',
+};
+
 function TrackPage({ onBack }) {
   const { feed } = useApp();
+  const D = feed.D;
   return (
     <View style={{ flex: 1 }}>
       <TopBar title="Track record" onBack={onBack} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 30 }}>
-        {feed.D ? <TrackCard D={feed.D} full /> : <Text style={styles.muted}>Loading…</Text>}
-        {feed.D && <TrackDays days={feed.D.trackDays} />}
+        {D ? <TrackSummary T={D.trackRecord} /> : <Text style={styles.muted}>Loading…</Text>}
+        {D && <TrackLosses days={D.trackDays} />}
+        {D && <TrackDays days={D.trackDays} />}
+        <Text style={[styles.small, { marginTop: 14 }]}>Every pick is either a WIN or a LOSS. A WIN means the entry was reached and Target 1 was hit. Anything else is a LOSS, with the reason shown.</Text>
       </ScrollView>
     </View>
   );
 }
 
-// Day-by-day pass/fail of the morning picks, last 30 days (computed in the morning scan, same on every phone).
-const verdictOf = (v) => ({ pass: ['Passed', C.green], fail: ['Failed', C.red], 'no trade': ['No trade', C.muted], pending: ['Pending', C.amber] }[v] || ['Pending', C.amber]);
+// Headline numbers for the last 30 sessions, intraday and swing side by side
+function TrackSummary({ T }) {
+  if (!T) return null;
+  const Col = ({ title, s }) => (
+    <View style={{ flex: 1, backgroundColor: C.card2, borderRadius: 14, padding: 12 }}>
+      <Text style={[styles.small, { fontWeight: '700' }]}>{title}</Text>
+      {s?.trades ? (
+        <>
+          <Text style={{ color: s.winRate >= 50 ? C.green : C.red, fontSize: 26, fontWeight: '800', marginTop: 4 }}>{s.winRate}%</Text>
+          <Text style={styles.small}>win rate</Text>
+          <Text style={{ color: C.text, fontSize: 13, marginTop: 6 }}><Text style={{ color: C.green }}>{s.wins} wins</Text> · <Text style={{ color: C.red }}>{s.losses} losses</Text></Text>
+          <Text style={[styles.small, { marginTop: 4 }]}>Avg {s.avgR > 0 ? '+' : ''}{s.avgR}R · total {s.totalR > 0 ? '+' : ''}{s.totalR}R</Text>
+        </>
+      ) : <Text style={[styles.muted, { marginTop: 6 }]}>Builds up as picks are checked.</Text>}
+    </View>
+  );
+  return (
+    <Card title="Last 30 sessions">
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Col title="Intraday" s={T.intraday} />
+        <Col title="Swing" s={T.swing} />
+      </View>
+    </Card>
+  );
+}
+
+// Why the losses happened, counted over the last 30 sessions
+function TrackLosses({ days }) {
+  if (!days?.length) return null;
+  const count = { intraday: {}, swing: {} };
+  for (const d of days) for (const [k, list] of [['intraday', d.intraday], ['swing', d.swing]]) for (const p of list || []) if (p.verdict === 'fail' && p.lossReason) count[k][p.lossReason] = (count[k][p.lossReason] || 0) + 1;
+  const total = (m) => Object.values(m).reduce((a, b) => a + b, 0);
+  const Bars = ({ title, m }) => {
+    const t = total(m);
+    if (!t) return null;
+    return (
+      <View style={{ marginTop: 10 }}>
+        <Text style={{ color: C.text, fontWeight: '700', fontSize: 13 }}>{title} · {t} losses</Text>
+        {LOSS_ORDER.filter((k) => m[k]).map((k) => (
+          <View key={k} style={{ marginTop: 6 }}>
+            <Text style={{ color: C.text, fontSize: 12 }}>{LOSS_TEXT[k]} · {m[k]} ({Math.round((100 * m[k]) / t)}%)</Text>
+            <View style={{ height: 6, borderRadius: 3, backgroundColor: C.card2, marginTop: 3, overflow: 'hidden' }}>
+              <View style={{ height: 6, width: `${(100 * m[k]) / t}%`, backgroundColor: C.red, borderRadius: 3 }} />
+            </View>
+          </View>
+        ))}
+      </View>
+    );
+  };
+  return (
+    <Card title="Why picks lost" style={{ marginTop: 14 }}>
+      <Bars title="Intraday" m={count.intraday} />
+      <Bars title="Swing" m={count.swing} />
+      {!total(count.intraday) && !total(count.swing) && <Text style={styles.muted}>No losses in the last 30 sessions.</Text>}
+    </Card>
+  );
+}
+
+// Day-by-day wins and losses of the morning picks, last 30 days (computed in the morning scan, same on every phone).
+const verdictOf = (v) => ({ pass: ['WIN', C.green], fail: ['LOSS', C.red] }[v] || ['Pending', C.amber]);
 function TrackDays({ days }) {
   const [open, setOpen] = useState(null);
   if (!days) return <Card title="Daily results (last 30 days)" style={{ marginTop: 14 }}><Text style={styles.muted}>Daily results appear after the next morning scan.</Text></Card>;
@@ -520,17 +591,16 @@ function TrackDays({ days }) {
   return (
     <Card title="Daily results (last 30 days)" style={{ marginTop: 14 }}>
       <Text style={{ color: C.text, fontSize: 13 }}>
-        <Text style={{ color: C.green }}>{tot.p} passed</Text> · <Text style={{ color: C.red }}>{tot.f} failed</Text>
-        {tot.p + tot.f > 0 ? ` · ${Math.round((100 * tot.p) / (tot.p + tot.f))}% passed` : ''}
+        <Text style={{ color: C.green }}>{tot.p} wins</Text> · <Text style={{ color: C.red }}>{tot.f} losses</Text>
+        {tot.p + tot.f > 0 ? ` · ${Math.round((100 * tot.p) / (tot.p + tot.f))}% win rate` : ''}
       </Text>
-      <Text style={styles.small}>Passed = the trade made money, failed = it lost money. "No trade" means the entry price was never reached. Each day drops off after 30 days. Tap a day for the reasons.</Text>
       {days.length === 0 && <Text style={styles.muted}>No checked days yet.</Text>}
       {days.map((d) => (
         <View key={d.session} style={{ marginTop: 10 }}>
           <Pressable onPress={() => setOpen(open === d.session ? null : d.session)}>
             <Text style={{ color: C.text, fontSize: 13, fontWeight: '600' }}>
               {dayName(d.session)}  <Text style={{ color: C.green }}>✓ {d.passed}</Text>  <Text style={{ color: C.red }}>✗ {d.failed}</Text>
-              <Text style={{ color: C.muted, fontWeight: '400' }}>  · {d.noTrade} no trade{d.pending ? ` · ${d.pending} pending` : ''}  {open === d.session ? '▲' : '▼'}</Text>
+              <Text style={{ color: C.muted, fontWeight: '400' }}>{d.pending ? `  · ${d.pending} pending` : ''}  {open === d.session ? '▲' : '▼'}</Text>
             </Text>
           </Pressable>
           {open === d.session && [['Intraday', d.intraday], ['Swing', d.swing]].map(([label, list]) => list.length > 0 && (
@@ -540,7 +610,7 @@ function TrackDays({ days }) {
                 const [vt, vc] = verdictOf(p.verdict);
                 return (
                   <View key={p.sym + i} style={{ marginTop: 4, paddingLeft: 8, borderLeftWidth: 2, borderLeftColor: vc }}>
-                    <Text style={{ color: C.text, fontSize: 12 }}>{p.sym} {p.side === 'SELL' ? 'sell' : 'buy'} · <Text style={{ color: vc }}>{vt}</Text></Text>
+                    <Text style={{ color: C.text, fontSize: 12 }}>{p.sym} {p.side === 'SELL' ? 'sell' : 'buy'} · <Text style={{ color: vc, fontWeight: '700' }}>{vt}</Text>{p.lossLabel ? <Text style={{ color: C.muted }}> · {p.lossLabel}</Text> : null}</Text>
                     <Text style={[styles.small, { marginTop: 1 }]}>{p.why}</Text>
                   </View>
                 );
