@@ -143,7 +143,7 @@ export function EmptyState({ icon = 'info', title, text, action, onAction, tone:
         {!!text && <Text style={{ color: C.muted, fontSize: 13, marginTop: 6, textAlign: 'center', lineHeight: 19 }}>{text}</Text>}
         {!!action && (
           <PressScale onPress={onAction} style={{ marginTop: 16, backgroundColor: col, borderRadius: 999, paddingHorizontal: 20, paddingVertical: 10 }}>
-            <Text style={{ color: '#fff', fontWeight: '800' }}>{action}</Text>
+            <Text style={{ color: col === C.blue ? C.onAccent : '#fff', fontWeight: '800' }}>{action}</Text>
           </PressScale>
         )}
       </View>
@@ -152,7 +152,7 @@ export function EmptyState({ icon = 'info', title, text, action, onAction, tone:
 }
 
 /** Confetti burst that rains over the screen for ~2 seconds (for a paper trade that hits its target) */
-const CONFETTI_COLORS = ['#7c8cff', '#34d399', '#fbbf24', '#f87171', '#c084fc', '#38bdf8'];
+const CONFETTI_COLORS = ['#ffa23e', '#2fd39a', '#fbbf24', '#f87171', '#c084fc', '#38bdf8'];
 export function Confetti({ burst, width = 400, height = 800 }) {
   const [pieces, setPieces] = React.useState([]);
   useEffect(() => {

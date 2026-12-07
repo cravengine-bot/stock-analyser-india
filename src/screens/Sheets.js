@@ -29,14 +29,14 @@ const Seg = ({ items, value, onChange }) => (
   <View style={{ flexDirection: 'row', backgroundColor: C.card, borderRadius: 10, padding: 3, marginBottom: 10 }}>
     {items.map(([k, l]) => (
       <Pressable key={k} onPress={() => onChange(k)} style={{ flex: 1, paddingVertical: 8, borderRadius: 8, backgroundColor: value === k ? C.blue : 'transparent', alignItems: 'center' }}>
-        <Text style={{ color: value === k ? '#fff' : C.muted, fontWeight: '700' }}>{l}</Text>
+        <Text style={{ color: value === k ? C.onAccent : C.muted, fontWeight: '700' }}>{l}</Text>
       </Pressable>
     ))}
   </View>
 );
 const Btn = ({ text, onPress, color = C.blue, disabled }) => (
   <Pressable disabled={disabled} onPress={onPress} style={{ backgroundColor: disabled ? C.card2 : color, borderRadius: 12, paddingVertical: 13, alignItems: 'center', marginTop: 6 }}>
-    <Text style={{ color: disabled ? C.muted : '#fff', fontWeight: '800', fontSize: 15 }}>{text}</Text>
+    <Text style={{ color: disabled ? C.muted : color === C.blue ? C.onAccent : '#fff', fontWeight: '800', fontSize: 15 }}>{text}</Text>
   </Pressable>
 );
 

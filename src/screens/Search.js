@@ -60,7 +60,7 @@ export function SearchScreen() {
       <View style={{ flexDirection: 'row', marginHorizontal: 16, backgroundColor: C.card, borderRadius: 10, padding: 3 }}>
         {[['stocks', 'Stocks & ETFs'], ['funds', 'Mutual funds']].map(([k, l]) => (
           <Pressable key={k} onPress={() => { setMode(k); setRes([]); }} style={{ flex: 1, paddingVertical: 8, borderRadius: 8, backgroundColor: mode === k ? C.blue : 'transparent', alignItems: 'center' }}>
-            <Text style={{ color: mode === k ? '#fff' : C.muted, fontWeight: '700', fontSize: 13 }}>{l}</Text>
+            <Text style={{ color: mode === k ? C.onAccent : C.muted, fontWeight: '700', fontSize: 13 }}>{l}</Text>
           </Pressable>
         ))}
       </View>

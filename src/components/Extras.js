@@ -105,7 +105,7 @@ export function Welcome() {
           {SLIDES.map((_, k) => <View key={k} style={{ width: k === i ? 22 : 7, height: 7, borderRadius: 4, backgroundColor: k === i ? C.blue : C.grid }} />)}
         </View>
         <PressScale onPress={() => go(i + 1)} style={{ marginTop: 28, backgroundColor: C.blue, borderRadius: 999, paddingVertical: 15, alignItems: 'center' }}>
-          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{i === SLIDES.length - 1 ? 'Get started' : 'Next'}</Text>
+          <Text style={{ color: C.onAccent, fontWeight: '800', fontSize: 16 }}>{i === SLIDES.length - 1 ? 'Get started' : 'Next'}</Text>
         </PressScale>
       </View>
     </Modal>
@@ -150,7 +150,7 @@ export function StockPeek({ item, onClose, onOpen }) {
           <Sparkline data={spark(item.symbol)} width={Math.min(320, width - 64)} height={70} />
         </View>
         <PressScale onPress={() => onOpen(item)} style={{ marginTop: 16, backgroundColor: C.blue, borderRadius: 999, paddingVertical: 14, alignItems: 'center' }}>
-          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 15 }}>Open full analysis</Text>
+          <Text style={{ color: C.onAccent, fontWeight: '800', fontSize: 15 }}>Open full analysis</Text>
         </PressScale>
       </Animated.View>
     </Modal>

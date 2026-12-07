@@ -798,13 +798,13 @@ function UpdatesPage({ onBack }) {
           <Card title={`What's new in ${apk.info.version}`}>
             <Text style={styles.bullet}>{apk.info.notes || '—'}</Text>
             <Pressable disabled={apk.progress != null} onPress={() => apk.install()} style={{ backgroundColor: C.green, borderRadius: 12, paddingVertical: 13, alignItems: 'center', marginTop: 10 }}>
-              <Text style={{ color: '#fff', fontWeight: '800' }}>{apk.progress != null ? `Downloading ${Math.round(apk.progress * 100)}%` : `Update now (${apk.info.size ? `${Math.round(apk.info.size / 1e6)} MB` : 'APK'})`}</Text>
+              <Text style={{ color: C.badgeText, fontWeight: '800' }}>{apk.progress != null ? `Downloading ${Math.round(apk.progress * 100)}%` : `Update now (${apk.info.size ? `${Math.round(apk.info.size / 1e6)} MB` : 'APK'})`}</Text>
             </Pressable>
             {!!apk.error && <Text style={{ color: C.red, marginTop: 6 }}>{apk.error}</Text>}
           </Card>
         )}
         <Pressable disabled={busy} onPress={run} style={{ backgroundColor: C.blue, borderRadius: 12, paddingVertical: 13, alignItems: 'center' }}>
-          <Text style={{ color: '#fff', fontWeight: '800' }}>{busy ? 'Checking…' : 'Check for updates now'}</Text>
+          <Text style={{ color: C.onAccent, fontWeight: '800' }}>{busy ? 'Checking…' : 'Check for updates now'}</Text>
         </Pressable>
         {msg && <Text style={[styles.muted, { marginTop: 10 }]}>{msg}</Text>}
         <Text style={[styles.small, { marginTop: 14 }]}>The app checks for a new version when it opens (and every few hours). When one is out, a green "Update available" bar appears: tap it, the new version downloads, and Android asks you to confirm the install. Your watchlist, alerts and paper-trading account are kept. Every release is tested on an Android emulator before it is published.</Text>
@@ -846,10 +846,10 @@ function ComparePage({ onBack }) {
         </View>
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
           {[['1mo', '1M'], ['6mo', '6M'], ['1y', '1Y'], ['3y', '3Y']].map(([k, l]) => (
-            <Pressable key={k} onPress={() => setRange(k)} style={[styles.chip, range === k && { backgroundColor: C.blue, borderColor: C.blue }]}><Text style={{ color: range === k ? '#fff' : C.text, fontWeight: '700' }}>{l}</Text></Pressable>
+            <Pressable key={k} onPress={() => setRange(k)} style={[styles.chip, range === k && { backgroundColor: C.blue, borderColor: C.blue }]}><Text style={{ color: range === k ? C.onAccent : C.text, fontWeight: '700' }}>{l}</Text></Pressable>
           ))}
           <View style={{ flex: 1 }} />
-          <Pressable onPress={go} style={[styles.chip, { backgroundColor: C.blue, borderColor: C.blue }]}><Text style={{ color: '#fff', fontWeight: '800' }}>{busy ? '…' : 'Compare'}</Text></Pressable>
+          <Pressable onPress={go} style={[styles.chip, { backgroundColor: C.blue, borderColor: C.blue }]}><Text style={{ color: C.onAccent, fontWeight: '800' }}>{busy ? '…' : 'Compare'}</Text></Pressable>
         </View>
         {err && <Text style={[styles.err, { marginTop: 12 }]}>{err}</Text>}
         {data && (

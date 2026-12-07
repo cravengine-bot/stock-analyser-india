@@ -68,7 +68,7 @@ export function PickCard({ p, run, swing, index = 0 }) {
   const [open, setOpen] = useState(false);
   return (
     <Appear index={index}>
-    <PressScale onPress={() => run(p.ysym, { morning: p, kind: swing ? 'swing' : 'intraday' })} onLongPress={() => setOpen(!open)} style={styles.pick}>
+    <PressScale onPress={() => run(p.ysym, { morning: p, kind: swing ? 'swing' : 'intraday' })} onLongPress={() => setOpen(!open)} style={[styles.pick, { borderLeftWidth: 4, borderLeftColor: sideColor(p.side) }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <View style={{ flex: 1 }}>
           <Text style={{ color: C.text, fontWeight: '800', fontSize: 15 }} numberOfLines={1}>{p.sym} <Text style={styles.small}>{p.name && p.name !== p.sym ? p.name : p.sector}</Text></Text>
@@ -83,7 +83,7 @@ export function PickCard({ p, run, swing, index = 0 }) {
           <Text style={{ color: C.blue, fontSize: 12, fontWeight: '700' }}>Share</Text>
         </Pressable>
       </View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8, backgroundColor: C.card2, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 7 }}>
         <Text style={styles.kv}>Entry <Text style={{ color: '#60a5fa' }}>{fmt(p.entry)}</Text></Text>
         <Text style={styles.kv}>Stop <Text style={{ color: '#f97316' }}>{fmt(p.stop)}</Text></Text>
         <Text style={styles.kv}>T1 <Text style={{ color: '#a3e635' }}>{fmt(p.targets?.[0])}</Text></Text>
@@ -105,6 +105,7 @@ export function PickCard({ p, run, swing, index = 0 }) {
           Won {p.wonOf.won} of {p.wonOf.of} similar past trades{p.netAvgR != null ? ` · after costs ${p.netAvgR > 0 ? '+' : ''}${p.netAvgR}R a trade` : ''}
         </Text>
       )}
+      {p.tp1 != null && <Text style={[styles.small, { color: C.blue }]}>Target-1 filter: {Math.round(p.tp1)}% chance of reaching Target 1 before the stop</Text>}
       {!open && p.gates?.length > 0 && <Text style={[styles.small, { color: C.blue }]}>Hold to see the checks it passed and the reasons against</Text>}
       {open && p.gates?.length > 0 && <GateList gates={p.gates} against={p.against} />}
       {open && p.why?.map((w, i) => <Text key={i} style={styles.small}>• {w}</Text>)}
@@ -118,14 +119,14 @@ export const Chips = ({ items, onPress, active }) => (
   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
     {items.map(([key, label]) => (
       <Pressable key={key} onPress={() => onPress(key)} style={[styles.chip, active === key && { backgroundColor: C.blue }]}>
-        <Text style={{ color: C.text, fontSize: 13 }}>{label}</Text>
+        <Text style={{ color: active === key ? C.onAccent : C.text, fontSize: 13, fontWeight: active === key ? '700' : '400' }}>{label}</Text>
       </Pressable>
     ))}
   </View>
 );
 
 export const Card = ({ title, children, style }) => (
-  <Appear><View style={[styles.card, style]}>{title && <Text style={styles.cardTitle}>{title}</Text>}{children}</View></Appear>
+  <Appear><View style={[styles.card, style]}>{title && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 }}><View style={{ width: 4, height: 16, borderRadius: 2, backgroundColor: C.blue }} /><Text style={[styles.cardTitle, { marginBottom: 0, flex: 1 }]}>{title}</Text></View>}{children}</View></Appear>
 );
 
 export const Row = ({ k, v, color }) => (
@@ -264,7 +265,7 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10 }}>
           <View style={{ flex: 1 }}><LiveLabel st={st} at={q?.at || A.asOf} /></View>
-          {ctx.onPaper && <PressScale onPress={() => ctx.onPaper(A, price)} style={{ backgroundColor: C.blue, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 }}><Text style={{ color: '#fff', fontWeight: '800', fontSize: 13 }}>Paper trade</Text></PressScale>}
+          {ctx.onPaper && <PressScale onPress={() => ctx.onPaper(A, price)} style={{ backgroundColor: C.blue, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 }}><Text style={{ color: C.onAccent, fontWeight: '800', fontSize: 13 }}>Paper trade</Text></PressScale>}
         </View>
       </Hero>
       </Animated.View>
@@ -281,7 +282,7 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
       <ScrollView ref={tabRef} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, marginTop: 12, marginBottom: 6 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
         {tabs.map((t) => (
           <Pressable key={t} onLayout={(e) => { chipX.current[t] = e.nativeEvent.layout.x; }} onPress={() => setTab(t)} style={[styles.tab, tab === t && styles.tabOn]}>
-            <Text style={{ color: tab === t ? '#fff' : C.muted, fontWeight: '700' }}>{t}</Text>
+            <Text style={{ color: tab === t ? C.onAccent : C.muted, fontWeight: '700' }}>{t}</Text>
           </Pressable>
         ))}
       </ScrollView>
@@ -594,14 +595,14 @@ function ChartTab({ A, W }) {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
           {OVERLAYS.map(([k, l]) => (
             <Pressable key={k} onPress={() => setShow({ ...show, [k]: !(show[k] ?? (k === 'levels')) })} style={[styles.chip, (show[k] ?? (k === 'levels')) && { backgroundColor: C.blue }]}>
-              <Text style={{ color: C.text, fontSize: 12 }}>{l}</Text>
+              <Text style={{ color: (show[k] ?? (k === 'levels')) ? C.onAccent : C.text, fontSize: 12 }}>{l}</Text>
             </Pressable>
           ))}
         </View>
         <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
           {[['intraday', 'Intraday levels'], ['swing', 'Swing levels']].map(([k, l]) => (
             <Pressable key={k} onPress={() => setPlanKind(k)} style={[styles.chip, planKind === k && { backgroundColor: C.card2, borderWidth: 1, borderColor: C.blue }]}>
-              <Text style={{ color: C.text, fontSize: 12 }}>{l}</Text>
+              <Text style={{ color: (show[k] ?? (k === 'levels')) ? C.onAccent : C.text, fontSize: 12 }}>{l}</Text>
             </Pressable>
           ))}
         </View>
@@ -813,8 +814,8 @@ export const styles = StyleSheet.create({
   price: { color: C.text, fontSize: 34, fontWeight: '800', letterSpacing: -1 },
   tab: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, backgroundColor: C.card, minHeight: 36, justifyContent: 'center', borderWidth: 1, borderColor: C.grid },
   tabOn: { backgroundColor: C.blue, borderColor: C.blue },
-  card: { backgroundColor: C.card, borderRadius: 20, padding: 16, marginBottom: 14, borderWidth: 1, borderColor: C.grid },
-  cardTitle: { color: C.text, fontWeight: '800', fontSize: 16, marginBottom: 10, letterSpacing: -0.2 },
+  card: { backgroundColor: C.card, borderRadius: 22, padding: 16, marginBottom: 14, borderWidth: 1, borderColor: C.grid },
+  cardTitle: { color: C.text, fontWeight: '800', fontSize: 16, marginBottom: 10, letterSpacing: -0.3 },
   big: { fontSize: 24, fontWeight: '800' },
   row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5, gap: 10 },
   bullet: { color: C.text, fontSize: 13, lineHeight: 20 },
@@ -822,7 +823,7 @@ export const styles = StyleSheet.create({
   news: { flexDirection: 'row', backgroundColor: C.card, borderRadius: 18, padding: 14, marginBottom: 10, gap: 10, borderWidth: 1, borderColor: C.grid },
   dot: { width: 8, height: 8, borderRadius: 4, marginTop: 6 },
   h2: { color: C.text, fontSize: 19, fontWeight: '800', marginTop: 20, marginBottom: 4, letterSpacing: -0.3 },
-  pick: { backgroundColor: C.card, borderRadius: 18, padding: 14, marginTop: 10, borderWidth: 1, borderColor: C.grid },
+  pick: { backgroundColor: C.card, borderRadius: 20, padding: 14, marginTop: 10, borderWidth: 1, borderColor: C.grid },
   kv: { color: C.muted, fontSize: 12 },
   mini: { backgroundColor: C.card2, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6 },
 });

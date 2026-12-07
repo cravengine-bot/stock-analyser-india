@@ -2,7 +2,7 @@
   "expo": {
     "name": "Arth",
     "slug": "stock-analyser-india",
-    "version": "5.0.0",
+    "version": "5.3.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -12,7 +12,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0b0f17",
+        "backgroundColor": "#0c0a16",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -26,13 +26,13 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "backgroundColor": "#0b0f17",
+    "backgroundColor": "#0c0a16",
     "plugins": [
       "expo-background-task",
       [
         "expo-notifications",
         {
-          "color": "#7c8cff"
+          "color": "#ffa23e"
         }
       ],
       [

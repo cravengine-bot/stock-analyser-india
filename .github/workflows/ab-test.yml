@@ -8,7 +8,7 @@ permissions:
 jobs:
   ab:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -16,6 +16,8 @@ jobs:
           node-version: 22
       - run: npx --yes esbuild@0.24.0 scripts/ab.mjs --bundle --platform=node --format=esm --outfile=/tmp/ab.mjs --log-level=warning
       - run: node /tmp/ab.mjs
+        env:
+          UPSTOX_TOKEN: ${{ secrets.UPSTOX_TOKEN }}
       - name: Save result to ab-results branch
         run: |
           cp ab-result.json /tmp/r.json

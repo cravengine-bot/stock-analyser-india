@@ -106,7 +106,7 @@ export function HomeScreen() {
               <Pressable onPress={() => goTab('setups')}><Text style={{ color: C.blue, fontSize: 12, marginBottom: 4 }}>By price range →</Text></Pressable>
             </View>
             <Text style={styles.small}>Overall best across every price range · tap to open · long-press for reasons</Text>
-            {D.intraday.longs.length ? D.intraday.longs.slice(0, 6).map((p, i) => <PickCard key={p.sym} index={i} p={p} run={run} />) : <Text style={[styles.muted, { marginTop: 6 }]}>No buy setup passes every filter today{M?.regime <= 0 ? ' (Nifty is not in an uptrend, so intraday buys are skipped)' : ''}.</Text>}
+            {D.intraday.longs.length ? D.intraday.longs.slice(0, 6).map((p, i) => <PickCard key={p.sym} index={i} p={p} run={run} />) : <Text style={[styles.muted, { marginTop: 6 }]}>{D.strict?.intradayBuys === false ? 'Intraday buys are paused for now: in testing on the last 6 months they lost money, even with the strictest checks. They come back only when the test shows an edge.' : `No buy setup passes every filter today${M?.regime <= 0 ? ' (Nifty is not in an uptrend, so intraday buys are skipped)' : ''}.`}</Text>}
             <View style={{ flexDirection: 'row', alignItems: 'flex-end', marginTop: 8 }}>
               <Text style={[styles.h2, { flex: 1 }]}>Best intraday sells (short)</Text>
               <Pressable onPress={() => goTab('setups')}><Text style={{ color: C.blue, fontSize: 12, marginBottom: 4 }}>By price range →</Text></Pressable>
