@@ -1,5 +1,5 @@
-// Arth logo: a rounded tile with a soft indigo-to-mint gradient and a rising chart line ending in an arrow.
-// Fixed coordinates only (no computed numbers), so it is safe on Android's native SVG.
+// Arth logo (Dec 2026): a rounded tile in a marigold-to-rose gradient with a bold white "A" whose crossbar is a
+// rising market line, and a small spark at the top right. Fixed coordinates only (safe on Android's native SVG).
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, Text, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
@@ -13,14 +13,15 @@ export function Logo({ size = 64 }) {
     <Svg width={size} height={size} viewBox="0 0 64 64">
       <Defs>
         <LinearGradient id="arthBg" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#7c8cff" />
-          <Stop offset="1" stopColor="#34d3a0" />
+          <Stop offset="0" stopColor="#ffb547" />
+          <Stop offset="0.55" stopColor="#ff7a45" />
+          <Stop offset="1" stopColor="#ff4f7b" />
         </LinearGradient>
       </Defs>
-      <Rect x="2" y="2" width="60" height="60" rx="18" fill="url(#arthBg)" />
-      <Path d="M14 44 L26 32 L34 38 L49 22" stroke="#ffffff" strokeWidth="5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      <Path d="M40 21 L50 21 L50 31" stroke="#ffffff" strokeWidth="5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      <Circle cx="14" cy="44" r="3.5" fill="#ffffff" />
+      <Rect x="2" y="2" width="60" height="60" rx="19" fill="url(#arthBg)" />
+      <Path d="M15 49 L30 15 L45 49" stroke="#ffffff" strokeWidth="6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M21 40 L26.5 36 L31 38.5 L37.5 33" stroke="#ffffff" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M49 11 L51 16 L56 18 L51 20 L49 25 L47 20 L42 18 L47 16 Z" fill="#fff6e0" />
     </Svg>
   );
 }
@@ -31,17 +32,17 @@ export function ChartLine({ width = 200, height = 46 }) {
     <Svg width={width} height={height} viewBox="0 0 200 46">
       <Defs>
         <LinearGradient id="clFill" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#34d3a0" stopOpacity="0.35" />
-          <Stop offset="1" stopColor="#34d3a0" stopOpacity="0" />
+          <Stop offset="0" stopColor="#ffa23e" stopOpacity="0.32" />
+          <Stop offset="1" stopColor="#ffa23e" stopOpacity="0" />
         </LinearGradient>
         <LinearGradient id="clLine" x1="0" y1="0" x2="1" y2="0">
-          <Stop offset="0" stopColor="#7c8cff" />
-          <Stop offset="1" stopColor="#34d3a0" />
+          <Stop offset="0" stopColor="#ff5d7a" />
+          <Stop offset="1" stopColor="#ffa23e" />
         </LinearGradient>
       </Defs>
       <Path d="M2 38 L28 30 L48 34 L72 22 L96 27 L122 14 L146 19 L172 8 L198 4 L198 46 L2 46 Z" fill="url(#clFill)" />
       <Path d="M2 38 L28 30 L48 34 L72 22 L96 27 L122 14 L146 19 L172 8 L198 4" stroke="url(#clLine)" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      <Circle cx="198" cy="4" r="3.5" fill="#34d3a0" />
+      <Circle cx="198" cy="4" r="3.5" fill="#ffa23e" />
     </Svg>
   );
 }

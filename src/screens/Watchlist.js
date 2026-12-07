@@ -47,7 +47,7 @@ export function WatchlistScreen() {
   const active = (alerts || []).filter((a) => !a.triggered);
   return (
     <View style={{ flex: 1 }}>
-      <TopBar title="Watchlist" sub={sel ? `${sel.size} selected` : `${watch.length} stocks · ${active.length} active alerts`} right={watch.length > 0 && <Pressable onPress={() => setSel(sel ? null : new Set())} hitSlop={8} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: sel ? C.blue : C.card, borderWidth: 1, borderColor: sel ? C.blue : C.grid }}><Text style={{ color: sel ? '#fff' : C.text, fontWeight: '700', fontSize: 13 }}>{sel ? 'Done' : 'Select'}</Text></Pressable>} onReload={async () => { await Promise.all([load(), feed.reload(false)]); }} />
+      <TopBar title="Watchlist" sub={sel ? `${sel.size} selected` : `${watch.length} stocks · ${active.length} active alerts`} right={watch.length > 0 && <Pressable onPress={() => setSel(sel ? null : new Set())} hitSlop={8} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: sel ? C.blue : C.card, borderWidth: 1, borderColor: sel ? C.blue : C.grid }}><Text style={{ color: sel ? C.onAccent : C.text, fontWeight: '700', fontSize: 13 }}>{sel ? 'Done' : 'Select'}</Text></Pressable>} onReload={async () => { await Promise.all([load(), feed.reload(false)]); }} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 30 }}>
         <LiveLabel st={st} at={at} />
         {!watch.length && (
@@ -59,7 +59,7 @@ export function WatchlistScreen() {
         {watch.length > 1 && (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
             {[['added', 'Recently added'], ['gainers', 'Top gainers'], ['losers', 'Top losers'], ['name', 'Name A–Z'], ['price', 'Price']].map(([k, l]) => (
-              <Pressable key={k} onPress={() => setSort(k)} style={[styles.chip, { paddingVertical: 5 }, sort === k && { backgroundColor: C.blue }]}><Text style={{ color: C.text, fontSize: 12 }}>{l}</Text></Pressable>
+              <Pressable key={k} onPress={() => setSort(k)} style={[styles.chip, { paddingVertical: 5 }, sort === k && { backgroundColor: C.blue }]}><Text style={{ color: sort === k ? C.onAccent : C.text, fontSize: 12 }}>{l}</Text></Pressable>
             ))}
           </View>
         )}

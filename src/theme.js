@@ -1,17 +1,17 @@
 import { Appearance } from 'react-native';
-// Colour palettes (2026 look): deep ink background, soft indigo accent, mint for gains, coral for losses. Low-glare colours that are easy on the eyes. Every screen reads colours from C,
-// so the whole app's look lives here. Switching theme saves the choice and restarts the app (index.js
-// applies the saved theme before any screen loads).
+// Colour palettes (Dec 2026 "Marigold night"): deep indigo-black background, marigold-saffron accent, jade for gains,
+// rose for losses. Every screen reads colours from C, so the whole app's look lives here. Switching theme saves the
+// choice and restarts the app (index.js applies the saved theme before any screen loads).
 export const PALETTES = {
   dark: {
-    bg: '#0b0f17', card: '#141a26', card2: '#1c2433', grid: '#252e3f', text: '#eef2f7', muted: '#8b95a7',
-    green: '#34d399', red: '#f87171', blue: '#7c8cff', amber: '#fbbf24', purple: '#c084fc',
-    bar: '#161d2b', errBg: '#3a1f24', errText: '#fca5a5', okBg: '#123528', onAccent: '#ffffff', badgeText: '#0b0f17',
+    bg: '#0c0a16', card: '#16131f', card2: '#211c2e', grid: '#2d273d', text: '#f5f2fb', muted: '#9c94b3',
+    green: '#2fd39a', red: '#ff5d7a', blue: '#ffa23e', amber: '#f7d046', purple: '#b99bff',
+    bar: '#13101c', errBg: '#3b1823', errText: '#ff9fb1', okBg: '#0f3427', onAccent: '#1d1203', badgeText: '#0c0a16',
   },
   light: {
-    bg: '#f4f6fb', card: '#ffffff', card2: '#eef1f7', grid: '#e2e7f0', text: '#0f172a', muted: '#64748b',
-    green: '#0f9f6e', red: '#dc4a4a', blue: '#5b5bd6', amber: '#b7791f', purple: '#9b51e0',
-    bar: '#ffffff', errBg: '#fde8e8', errText: '#9b2c2c', okBg: '#dcf5ea', onAccent: '#ffffff', badgeText: '#ffffff',
+    bg: '#faf7f2', card: '#ffffff', card2: '#f3eee6', grid: '#e7e0d4', text: '#1a1424', muted: '#6e6680',
+    green: '#0b8f62', red: '#d6264a', blue: '#c2560c', amber: '#a16207', purple: '#7c4dde',
+    bar: '#ffffff', errBg: '#fde6ea', errText: '#9b1c36', okBg: '#d9f3e7', onAccent: '#ffffff', badgeText: '#ffffff',
   },
 };
 export const THEME_KEY = 'theme';

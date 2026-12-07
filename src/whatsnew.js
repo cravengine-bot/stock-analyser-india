@@ -28,7 +28,7 @@ export function WhatsNew() {
             {CHANGELOG[show].map((t, i) => <Text key={i} style={{ color: C.text, fontSize: 13, lineHeight: 20, marginBottom: 6 }}>• {t}</Text>)}
           </ScrollView>
           <Pressable onPress={close} style={{ backgroundColor: C.blue, borderRadius: 12, paddingVertical: 12, alignItems: 'center', marginTop: 12 }}>
-            <Text style={{ color: '#fff', fontWeight: '800' }}>Got it</Text>
+            <Text style={{ color: C.onAccent, fontWeight: '800' }}>Got it</Text>
           </Pressable>
         </View>
       </View>
