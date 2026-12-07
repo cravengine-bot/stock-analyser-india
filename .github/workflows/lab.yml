@@ -2,7 +2,7 @@ name: Big-movers lab
 on:
   workflow_dispatch:
   push:
-    paths: ['scripts/lab-data.mjs', 'scripts/lab-train.py']
+    paths: ['scripts/lab-data.mjs', 'scripts/lab-train.py', 'scripts/lab-export.py']
 permissions:
   contents: write
 jobs:
@@ -22,7 +22,7 @@ jobs:
       - run: node /tmp/lab-data.mjs
         env:
           UPSTOX_TOKEN: ${{ secrets.UPSTOX_TOKEN }}
-      - run: python scripts/lab-train.py
+      - run: python scripts/lab-export.py
       - name: Save result to ab-results branch
         run: |
           cp ab-result.json /tmp/r.json
@@ -30,4 +30,5 @@ jobs:
           git fetch origin ab-results:ab-results 2>/dev/null && git checkout -q ab-results || git checkout -q --orphan ab-results
           git rm -rq --cached . 2>/dev/null || true
           cp /tmp/r.json "lab-${GITHUB_SHA::7}.json"
+          git add -f lab-*.json
           git add lab-*.json && git commit -qm "lab ${GITHUB_SHA::7}" && git push -q origin ab-results

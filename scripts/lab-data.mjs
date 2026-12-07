@@ -7,8 +7,9 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { nseHistory, nseIndexHistory } from '../src/engine/nse.js';
 import { addIndicators } from '../src/engine/indicators.js';
-import { cpr, intradayScore, prepareSwingContext, swingScore } from '../src/engine/strategy.js';
-import { intradayScoreV4, pivots } from '../src/engine/signals4.js';
+import { prepareSwingContext } from '../src/engine/strategy.js';
+import { pivots } from '../src/engine/signals4.js';
+import { first15, intraday930, intradayNight, marketCtx, swingFeatures } from '../src/engine/bigmove.js';
 import universe from './nifty100.json' with { type: 'json' };
 
 const LAB_DAYS = 400, CHUNKS = +(process.env.CHUNKS || 22);
@@ -58,7 +59,7 @@ let vixByDate = {};
 try { vixByDate = Object.fromEntries((await nseIndexHistory('India VIX', 8)).map((b) => [b.date, b.c])); } catch (e) { errors.push(`VIX ${e.message}`); }
 const labFrom = nifty[Math.max(0, nifty.length - LAB_DAYS)].date, labTo = nifty[nifty.length - 1].date;
 const N5 = await m5History('NSE_INDEX|Nifty 50', labFrom, labTo);
-const nRet = (d, n) => { const j = niftyIdx[d]; return j >= n ? 100 * (nifty[j].c / nifty[j - n].c - 1) : 0; };
+const M = marketCtx(nifty, vixByDate);
 log('intraday lab', labFrom, labTo, 'nifty days', nifty.length);
 
 // ---------------------------------------------------------------- intraday outcome on 5-minute candles
@@ -110,20 +111,6 @@ function swing(bars, i, entryStyle) {
   }
   return res;
 }
-function nightFeatures(bars, I, i) {
-  const b = bars[i], atr = I.atr[i] || b.c * 0.02, ret = (n) => (i >= n ? 100 * (b.c / bars[i - n].c - 1) : 0);
-  const hi52 = Math.max(...bars.slice(Math.max(0, i - 250), i + 1).map((x) => x.h)), lo52 = Math.min(...bars.slice(Math.max(0, i - 250), i + 1).map((x) => x.l));
-  const v5 = bars.slice(i - 4, i + 1).reduce((a, x) => a + x.v, 0) / 5, v50 = bars.slice(Math.max(0, i - 49), i + 1).reduce((a, x) => a + x.v, 0) / Math.min(50, i + 1);
-  return {
-    r1: ret(1), r5: ret(5), r20: ret(20), r60: ret(60), r120: ret(120),
-    rs20: ret(20) - nRet(b.date, 20), rs60: ret(60) - nRet(b.date, 60), n5: nRet(b.date, 5), n20: nRet(b.date, 20), nUp: niftyUp[b.date] ? 1 : 0,
-    atrPct: (100 * atr) / b.c, rsi: I.rsi[i], adx: I.adx?.[i], e20: (b.c - I.ema21[i]) / atr, e50: (b.c - I.ema50[i]) / atr, e200: (b.c - I.ema200[i]) / atr,
-    hi52: (100 * (b.c - hi52)) / b.c, lo52: (100 * (b.c - lo52)) / b.c, dc20: (b.c - I.dcUp[i]) / atr, v5_50: v5 / (v50 || 1), vNow: b.v / (I.volSma20[i] || 1),
-    rangePos: b.h > b.l ? (b.c - b.l) / (b.h - b.l) : 0.5, body: (b.c - b.o) / atr, vix: vixByDate[b.date] ?? 15, dow: new Date(b.date).getUTCDay(),
-    price: Math.log10(b.c),
-  };
-}
-
 // ---------------------------------------------------------------- build
 const IN = fs.createWriteStream('lab-intraday.jsonl'), SW = fs.createWriteStream('lab-swing.jsonl');
 let nI = 0, nS = 0, stocks = 0;
@@ -133,10 +120,7 @@ await pool(Object.keys(universe.stocks), 3, async (sym) => {
   const I = addIndicators(bars), P = pivots(bars), sctx = prepareSwingContext(bars, nifty);
   // swing rows: every 2nd day from bar 260 (keeps the file small; neighbouring days are near-duplicates)
   for (let i = 260; i < bars.length - 1; i += 2) {
-    const f = nightFeatures(bars, I, i);
-    const sc = swingScore(bars, I, i, { weekly: sctx.weekly, wEma: sctx.wEma, niftyByDate });
-    f.swScore = sc.score / 100; f.swQ = sc.quality / 100;
-    for (const c of sc.checks) f[`s:${c.name}`] = c.s;
+    const f = swingFeatures(bars, I, i, M, sctx);
     const out = {};
     for (const st of ['nextOpen', 'breakout']) { const r = swing(bars, i, st); if (r) out[st] = r; }
     SW.write(JSON.stringify({ d: bars[i].date, sym, f, out, done: !!out.nextOpen }) + '\n'); nS++;
@@ -150,22 +134,10 @@ await pool(Object.keys(universe.stocks), 3, async (sym) => {
       const d = bars[k].date, day = H[d];
       if (d < labFrom || !day || day.length < 50) continue;
       const i = k - 1, atr = I.atr[i]; if (!(atr > 0)) continue;
-      const first = day.filter((b) => b.m >= 555 && b.m < 570); if (first.length < 2) continue;
-      const C = cpr(bars[i].h, bars[i].l, bars[i].c), o = first[0].o, c15 = first[first.length - 1].c;
-      const h15 = Math.max(...first.map((b) => b.h)), l15 = Math.min(...first.map((b) => b.l));
+      const first = first15(day); if (first.length < 2) continue;
       const v15 = first.reduce((a, b) => a + b.v, 0), vAvg = vol15.length ? vol15.slice(-20).reduce((a, b) => a + b, 0) / Math.min(20, vol15.length) : v15;
       vol15.push(v15);
-      const nf = N5[d]?.filter((b) => b.m >= 555 && b.m < 570) || [];
-      const f = {
-        ...nightFeatures(bars, I, i),
-        gap: (100 * (o - bars[i].c)) / bars[i].c, r15: (100 * (c15 - o)) / o, range15: (100 * (h15 - l15)) / o, c15pos: h15 > l15 ? (c15 - l15) / (h15 - l15) : 0.5,
-        vsBC: (100 * (c15 - C.BC)) / c15, vsTC: (100 * (c15 - C.TC)) / c15, vsPrevH: (100 * (c15 - bars[i].h)) / c15, vsPrevL: (100 * (c15 - bars[i].l)) / c15,
-        rvol15: Math.min(10, v15 / (vAvg || 1)), cprW: (100 * Math.abs(C.TC - C.BC)) / bars[i].c,
-        nGap: nf.length && niftyByDate[bars[i].date] ? 100 * (nf[0].o / niftyByDate[bars[i].date] - 1) : 0,
-        n15: nf.length ? 100 * (nf[nf.length - 1].c / nf[0].o - 1) : 0,
-      };
-      const v4 = intradayScoreV4(bars, I, i, { P, niftyByDate, vix: vixByDate[bars[i].date] }), v3 = intradayScore(bars, I, i);
-      f.v4 = v4.score / 100; f.v4q = v4.quality / 100; f.v3 = v3.score / 100;
+      const f = intraday930(intradayNight(bars, I, i, M, P), first, vAvg, first15(N5[d] || []), niftyByDate[bars[i].date]);
       for (const side of ['BUY', 'SELL']) {
         const out = {};
         for (const st of ['orb', 'open930']) { const r = intraday(day, side, st); if (r) out[st] = r; }
