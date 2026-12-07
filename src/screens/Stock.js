@@ -105,6 +105,7 @@ export function PickCard({ p, run, swing, index = 0 }) {
           Won {p.wonOf.won} of {p.wonOf.of} similar past trades{p.netAvgR != null ? ` · after costs ${p.netAvgR > 0 ? '+' : ''}${p.netAvgR}R a trade` : ''}
         </Text>
       )}
+      {p.tp1 != null && <Text style={[styles.small, { color: C.blue }]}>Target-1 filter: {Math.round(p.tp1)}% chance of reaching Target 1 before the stop</Text>}
       {!open && p.gates?.length > 0 && <Text style={[styles.small, { color: C.blue }]}>Hold to see the checks it passed and the reasons against</Text>}
       {open && p.gates?.length > 0 && <GateList gates={p.gates} against={p.against} />}
       {open && p.why?.map((w, i) => <Text key={i} style={styles.small}>• {w}</Text>)}

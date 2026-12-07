@@ -17,6 +17,8 @@ import { intradayScoreV4, pivots, swingScoreV4 } from '../src/engine/signals4.js
 import { isTradingDay, nextTradingDay, upcomingHolidays } from '../src/engine/holidays.js';
 import { deals, deliveryStats, etfList, foSummary, nifty500, participantOI, recentListings } from './archives.mjs';
 import { costR } from '../src/engine/costs.js';
+import { metaFeatures, metaPredict } from '../src/engine/meta.js';
+import META from '../src/engine/metaModel.json' with { type: 'json' };
 import {
   backtestIntraday, backtestSwing, cpr, ewmaVariance, fastRange, intradayPlanFrom, intradayScore,
   prepareSwingContext, swingPlanFrom, swingScore,
@@ -121,7 +123,10 @@ async function loadBars(sym, session, chunks = 9) {
 const INTRADAY = { minQuality: 62, needRegime: true };
 // Home-page bar (owner, 7 Dec 2026): fewer but accurate picks; showing none is fine.
 // Interim values until the bar is chosen from the locked test period.
-const STRICT = { minQuality: 70, minTrades: 15, minPF: 1.3, minT1Rate: 30, minTurnoverCr: 10, maxBuys: 3, maxSells: 2, maxSwing: 3 };
+const STRICT = { minQuality: 70, minTrades: 15, minPF: 1.3, minT1Rate: 30, minTurnoverCr: 10, maxBuys: 3, maxSells: 2, maxSwing: 3,
+  // A/B result-343b5bf (locked last 126 sessions): intraday buys lost money before costs in every version tested
+  // (quality 75+/80+, Target-1 filter), so they are paused; sells must pass the Target-1 filter (better in all three periods).
+  intradayBuys: false, minTp1Sell: META.SELL.threshold };
 const gateLog = { illiquid: 0 };
 function intradayAt(bars, I, i, ctx, extra = {}) {
   const s4 = longAt(bars, I, i, ctx, extra);
@@ -148,6 +153,7 @@ async function analyseStock(sym, sector, ctx, session, extra) {
   const iSc = intradayAt(bars, I, i, ctx, { P, vix: ctx.vix, deliveryPct: del?.pct, deliveryAvg: del?.avg });
   const rng = fastRange(bars, I, i, ewmaVariance(bars));
   const iPlan = intradayPlanFrom(iSc, rng, I.atr[i], bars[i].c, { prevHigh: bars[i].h });
+  const tp1 = iSc.dir !== 0 && iPlan.entry != null ? metaPredict(META[iSc.dir > 0 ? 'BUY' : 'SELL'], metaFeatures(bars, I, i, iSc, iPlan, { niftyUp: ctx.niftyUp[bars[i].date] === true, vix: ctx.vix })) : null;
   const iPlanCloser = intradayPlanFrom(iSc, rng, I.atr[i], bars[i].c, { prevHigh: bars[i].h, targetMode: 'closer' }); // shadow experiment
   const memo = {};
   const btI = backtestIntraday(bars, I, { keepList: true, scorer: (k) => (memo[k] ??= intradayAt(bars, I, k, ctx, { P })) });
@@ -172,7 +178,7 @@ async function analyseStock(sym, sector, ctx, session, extra) {
   const btS = backtestSwing(bars, I, sctx, { scorer: (k) => sv(k) });
   const gaps = bars.slice(-250).map((b, k, a) => (k ? Math.abs(b.o / a[k - 1].c - 1) : 0)).slice(1);
   return {
-    sym, ysym: `${sym}.NS`, sector, bars, I, P, i, iSc, iPlan, iPlanCloser, btI, btS, sctx, sectorRs, sv, del,
+    sym, ysym: `${sym}.NS`, sector, bars, I, P, i, iSc, iPlan, iPlanCloser, tp1, btI, btS, sctx, sectorRs, sv, del,
     turnoverCr: bars.slice(-20).reduce((a, b) => a + b.c * b.v, 0) / 20 / 1e7,
     vr: bars[i].v / (I.volSma20[i] || 1), avgGapPct: (gaps.reduce((s, x) => s + x, 0) / gaps.length) * 100,
     price: bars[i].c, d1: (bars[i].c / bars[i - 1].c - 1) * 100, lastDate: bars[i].date,
@@ -469,7 +475,9 @@ function pickExtras(r, st, dir) {
       { name: `Target 1 reached first in ${Math.round(st.t1Rate)}% of past trades (need ${STRICT.minT1Rate}%+)`, ok: st.t1Rate >= STRICT.minT1Rate },
       { name: `₹${Math.round(r.turnoverCr)} crore traded a day (need ₹${STRICT.minTurnoverCr}+)`, ok: r.turnoverCr >= STRICT.minTurnoverCr },
       { name: dir > 0 ? 'Nifty in an uptrend' : 'Sell rules (v3) agree', ok: true },
+      ...(dir < 0 && r.tp1 != null ? [{ name: `Target-1 filter: ${Math.round(100 * r.tp1)}% chance of Target 1 first (need ${Math.round(100 * STRICT.minTp1Sell)}%+)`, ok: r.tp1 >= STRICT.minTp1Sell }] : []),
     ],
+    tp1: r.tp1 == null ? null : r2(100 * r.tp1),
     against: r.iSc.checks.filter((c) => Math.sign(c.s) === -dir).sort((a, b) => b.w - a.w).slice(0, 3).map((c) => c.why),
     wonOf: { won: Math.round((st.t1Rate / 100) * st.trades), of: st.trades },
     costR: r2(cR), netAvgR: cR != null && st.avgR != null ? r2(st.avgR - cR) : null,
@@ -626,7 +634,8 @@ async function main() {
     const liquid = r.turnoverCr >= STRICT.minTurnoverCr;
     const strictOk = (q, st) => liquid && q >= STRICT.minQuality && st.trades >= STRICT.minTrades && st.avgR > 0 && st.profitFactor >= STRICT.minPF && (st.t1Rate == null || st.t1Rate >= STRICT.minT1Rate);
     if (!liquid) gateLog.illiquid++;
-    if (r.iSc.dir > 0 && r.btI.buy.trades >= 8 && strictOk(r.iSc.quality, r.btI.buy)) {
+    if (r.iSc.dir > 0 && !STRICT.intradayBuys) gateLog.buysPaused = (gateLog.buysPaused || 0) + 1;
+    if (STRICT.intradayBuys && r.iSc.dir > 0 && r.btI.buy.trades >= 8 && strictOk(r.iSc.quality, r.btI.buy)) {
       const factors = {
         technical: r.iSc.quality / 100, backtestEdge: clip((longEdge ?? 0) / 0.3), newsCatalyst: newsS,
         sector: sec, marketRegime: regime, volume: r.vr > 1.5 ? 0.5 : 0, foDelivery: clip(0.6 * (f?.s || 0) + (dl && dl.pct > Math.max(45, dl.avg * 1.15) ? 0.5 : 0)),
@@ -641,7 +650,7 @@ async function main() {
         avgGapPct: r2(r.avgGapPct), hist: historyFor(r.bars), engine: 'v4',
         why: r.iSc.checks.filter((c) => c.s > 0).sort((a, b) => b.w - a.w).slice(0, 4).map((c) => c.why),
       });
-    } else if (r.iSc.dir < 0 && r.btI.sell.trades >= 8 && strictOk(r.iSc.quality, r.btI.sell)) {
+    } else if (r.iSc.dir < 0 && r.btI.sell.trades >= 8 && strictOk(r.iSc.quality, r.btI.sell) && (r.tp1 == null || r.tp1 >= STRICT.minTp1Sell || ((gateLog.tp1 = (gateLog.tp1 || 0) + 1) && false))) {
       const shortEdge = r.btI.sell.trades >= 8 ? r.btI.sell.avgR : null;
       const factors = {
         technical: r.iSc.quality / 100, backtestEdge: clip((shortEdge ?? r.btI.avgR ?? 0) / 0.3), newsCatalyst: -newsS,
@@ -727,7 +736,7 @@ async function main() {
     drift: driftCheck(history.days.filter((d) => d.session < session)),
     experiments: experimentStats(history.days.filter((d) => d.session < session)),
     strict: STRICT,
-    method: 'Only stocks that pass a strict bar reach this list: setup quality 70+, at least 15 backtested trades with positive average R, profit factor 1.3+, Target 1 reached first in at least 30% of past trades, ₹10 crore+ daily turnover; at most one pick per sector, 3 buys, 2 sells and 3 swing picks a day. Some days show none. Ranking: technical setup quality 36%, backtested edge 15%, news & catalysts 14%, live pre-market global cue 12% (on your phone), sector strength 9%, market trend 6%, F&O & delivery 5%, volume 3%. Swing: technical + sentiment quality 55% (includes delivery trend, F&O build-up, bulk deals), backtested edge 15%, news 15%, sector 10%, market trend 5%.',
+    method: 'Only stocks that pass a strict bar reach this list. Intraday buys are paused: on the last 6 months of NSE history they lost money in every version we tested. Intraday sells must also pass the Target-1 filter (a model trained on past trades). Then: setup quality 70+, at least 15 backtested trades with positive average R, profit factor 1.3+, Target 1 reached first in at least 30% of past trades, ₹10 crore+ daily turnover; at most one pick per sector, 3 buys, 2 sells and 3 swing picks a day. Some days show none. Ranking: technical setup quality 36%, backtested edge 15%, news & catalysts 14%, live pre-market global cue 12% (on your phone), sector strength 9%, market trend 6%, F&O & delivery 5%, volume 3%. Swing: technical + sentiment quality 55% (includes delivery trend, F&O build-up, bulk deals), backtested edge 15%, news 15%, sector 10%, market trend 5%.',
     excludedForCorporateActions: prelim.filter(({ r }) => r.corpAction).map(({ r }) => ({ sym: r.sym, action: r.corpAction, dates: r.corpActionDates })),
     disclaimer: 'Rules-based technical setups for education and research. Not investment advice. Past results do not guarantee future performance.',
   };
