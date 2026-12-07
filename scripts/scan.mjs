@@ -124,9 +124,10 @@ const INTRADAY = { minQuality: 62, needRegime: true };
 // Home-page bar (owner, 7 Dec 2026): fewer but accurate picks; showing none is fine.
 // Interim values until the bar is chosen from the locked test period.
 const STRICT = { minQuality: 70, minTrades: 15, minPF: 1.3, minT1Rate: 30, minTurnoverCr: 10, maxBuys: 3, maxSells: 2, maxSwing: 3,
-  // A/B result-343b5bf (locked last 126 sessions): intraday buys lost money before costs in every version tested
-  // (quality 75+/80+, Target-1 filter), so they are paused; sells must pass the Target-1 filter (better in all three periods).
-  intradayBuys: false, minTp1Sell: META.SELL.threshold };
+  // A/B result-343b5bf (locked last 126 sessions): buys at quality 80+ were the best buy version (positive in both
+  // development halves, break-even in the locked period; everything looser lost money), so buys need 80+ (owner wants buys).
+  // Sells must pass the Target-1 filter (better in all three periods).
+  intradayBuys: true, minBuyQuality: 80, minTp1Sell: META.SELL.threshold };
 const gateLog = { illiquid: 0 };
 function intradayAt(bars, I, i, ctx, extra = {}) {
   const s4 = longAt(bars, I, i, ctx, extra);
@@ -469,7 +470,7 @@ function pickExtras(r, st, dir) {
   const sectorTrend = SECTOR_TREND[r.sector];
   return {
     gates: [
-      { name: `Setup quality ${Math.round(r.iSc.quality)} (need ${STRICT.minQuality}+)`, ok: r.iSc.quality >= STRICT.minQuality },
+      { name: `Setup quality ${Math.round(r.iSc.quality)} (need ${dir > 0 ? STRICT.minBuyQuality : STRICT.minQuality}+)`, ok: r.iSc.quality >= (dir > 0 ? STRICT.minBuyQuality : STRICT.minQuality) },
       { name: `${st.trades} past trades (need ${STRICT.minTrades}+)`, ok: st.trades >= STRICT.minTrades },
       { name: `Profit factor ${r2(st.profitFactor)} (need ${STRICT.minPF}+)`, ok: st.profitFactor >= STRICT.minPF },
       { name: `Target 1 reached first in ${Math.round(st.t1Rate)}% of past trades (need ${STRICT.minT1Rate}%+)`, ok: st.t1Rate >= STRICT.minT1Rate },
@@ -635,7 +636,7 @@ async function main() {
     const strictOk = (q, st) => liquid && q >= STRICT.minQuality && st.trades >= STRICT.minTrades && st.avgR > 0 && st.profitFactor >= STRICT.minPF && (st.t1Rate == null || st.t1Rate >= STRICT.minT1Rate);
     if (!liquid) gateLog.illiquid++;
     if (r.iSc.dir > 0 && !STRICT.intradayBuys) gateLog.buysPaused = (gateLog.buysPaused || 0) + 1;
-    if (STRICT.intradayBuys && r.iSc.dir > 0 && r.btI.buy.trades >= 8 && strictOk(r.iSc.quality, r.btI.buy)) {
+    if (STRICT.intradayBuys && r.iSc.dir > 0 && r.iSc.quality >= STRICT.minBuyQuality && r.btI.buy.trades >= 8 && strictOk(r.iSc.quality, r.btI.buy)) {
       const factors = {
         technical: r.iSc.quality / 100, backtestEdge: clip((longEdge ?? 0) / 0.3), newsCatalyst: newsS,
         sector: sec, marketRegime: regime, volume: r.vr > 1.5 ? 0.5 : 0, foDelivery: clip(0.6 * (f?.s || 0) + (dl && dl.pct > Math.max(45, dl.avg * 1.15) ? 0.5 : 0)),
@@ -736,7 +737,7 @@ async function main() {
     drift: driftCheck(history.days.filter((d) => d.session < session)),
     experiments: experimentStats(history.days.filter((d) => d.session < session)),
     strict: STRICT,
-    method: 'Only stocks that pass a strict bar reach this list. Intraday buys are paused: on the last 6 months of NSE history they lost money in every version we tested. Intraday sells must also pass the Target-1 filter (a model trained on past trades). Then: setup quality 70+, at least 15 backtested trades with positive average R, profit factor 1.3+, Target 1 reached first in at least 30% of past trades, ₹10 crore+ daily turnover; at most one pick per sector, 3 buys, 2 sells and 3 swing picks a day. Some days show none. Ranking: technical setup quality 36%, backtested edge 15%, news & catalysts 14%, live pre-market global cue 12% (on your phone), sector strength 9%, market trend 6%, F&O & delivery 5%, volume 3%. Swing: technical + sentiment quality 55% (includes delivery trend, F&O build-up, bulk deals), backtested edge 15%, news 15%, sector 10%, market trend 5%.',
+    method: 'Only stocks that pass a strict bar reach this list. Intraday buys need setup quality 80+ (the only buy version that did not lose money on the last 6 months of NSE history). Intraday sells must also pass the Target-1 filter (a model trained on past trades). Then: setup quality 70+, at least 15 backtested trades with positive average R, profit factor 1.3+, Target 1 reached first in at least 30% of past trades, ₹10 crore+ daily turnover; at most one pick per sector, 3 buys, 2 sells and 3 swing picks a day. Some days show none. Ranking: technical setup quality 36%, backtested edge 15%, news & catalysts 14%, live pre-market global cue 12% (on your phone), sector strength 9%, market trend 6%, F&O & delivery 5%, volume 3%. Swing: technical + sentiment quality 55% (includes delivery trend, F&O build-up, bulk deals), backtested edge 15%, news 15%, sector 10%, market trend 5%.',
     excludedForCorporateActions: prelim.filter(({ r }) => r.corpAction).map(({ r }) => ({ sym: r.sym, action: r.corpAction, dates: r.corpActionDates })),
     disclaimer: 'Rules-based technical setups for education and research. Not investment advice. Past results do not guarantee future performance.',
   };

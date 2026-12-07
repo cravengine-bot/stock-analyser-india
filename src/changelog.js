@@ -3,7 +3,7 @@ export const CHANGELOG = {
   '5.3.0': [
     'New look: the "Marigold night" colours (warm saffron accent, jade for gains, rose for losses) in dark and light, a new Arth logo and a new app icon.',
     'Smarter sell picks: intraday sells must now pass a Target-1 filter, a model trained on thousands of past trades. On the last 6 months it raised how often Target 1 was hit (16% to 21%) and the profit per trade.',
-    'Intraday buys are paused: on the last 6 months of NSE history they lost money in every version we tested. They come back when the tests show an edge.',
+    'Stricter intraday buys: setup quality 80+ is now needed. In testing on the last 6 months, looser buys lost money; 80+ was the best buy version.',
     'Pick cards show the filter\'s chance of reaching Target 1 before the stop.',
   ],
   '5.2.0': [
