@@ -56,11 +56,47 @@ export function MoreScreen({ page, setPage }) {
             <Text style={{ color: C.muted }}>›</Text>
           </Pressable>
         ))}
+        <RiskSetting />
+        <EntryAlertSwitch />
         <ThemeSwitch />
         <LockSwitch />
         <Text style={[styles.small, { marginTop: 16 }]}>Arth (formerly Stock Analyser India) · Rules-based technical setups for education and research. Not investment advice or a SEBI-registered recommendation.</Text>
       </ScrollView>
     </View>
+  );
+}
+
+/** Rupees the user is willing to lose on one trade; used for quantity and cost on every plan */
+function RiskSetting() {
+  const [risk, save] = useStored('riskPerTrade', 1000);
+  return (
+    <View style={[styles.pick, { gap: 8 }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Text style={{ fontSize: 18 }}>🎯</Text>
+        <View style={{ flex: 1 }}><Text style={{ color: C.text, fontWeight: '700' }}>Risk per trade</Text><Text style={styles.small}>Money you accept losing if the stop is hit. Plans show quantity and costs for this.</Text></View>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+        {[250, 500, 1000, 2000, 5000].map((v) => (
+          <Pressable key={v} onPress={() => save(v)} style={{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: 14, backgroundColor: risk === v ? C.blue : C.card2 }}>
+            <Text style={{ color: risk === v ? C.onAccent : C.text, fontSize: 12, fontWeight: '700' }}>₹{v.toLocaleString('en-IN')}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/** Notify when a home-page intraday pick reaches its entry between 9:30 and 11:30 */
+function EntryAlertSwitch() {
+  const [on, save] = useStored('entryAlerts', true);
+  return (
+    <Pressable onPress={() => save(!on)} style={[styles.pick, { flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
+      <Text style={{ fontSize: 18 }}>🔔</Text>
+      <View style={{ flex: 1 }}><Text style={{ color: C.text, fontWeight: '700' }}>Entry alerts for today's picks</Text><Text style={styles.small}>A notification when an intraday pick reaches its entry between 9:30 and 11:30 AM</Text></View>
+      <View style={{ width: 46, height: 28, borderRadius: 14, backgroundColor: on ? C.green : C.card2, padding: 3, alignItems: on ? 'flex-end' : 'flex-start' }}>
+        <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff' }} />
+      </View>
+    </Pressable>
   );
 }
 
@@ -516,13 +552,42 @@ function TrackPage({ onBack }) {
     <View style={{ flex: 1 }}>
       <TopBar title="Track record" onBack={onBack} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 30 }}>
+        {D?.drift?.warn && (
+          <View style={{ backgroundColor: C.red + '22', borderRadius: 12, padding: 10, marginBottom: 10 }}>
+            <Text style={{ color: C.red, fontWeight: '800' }}>⚠ Live results are below the backtest</Text>
+            <Text style={styles.small}>Last {D.drift.n} picks won {D.drift.live}% (likely {Math.round(D.drift.range[0])}–{Math.round(D.drift.range[1])}%), but their backtests promised about {D.drift.expected}%. Treat picks with extra care until this recovers.</Text>
+          </View>
+        )}
         {D ? <TrackSummary T={D.trackRecord} /> : <Text style={styles.muted}>Loading…</Text>}
         {D?.trackRecord && <TrackByGroup T={D.trackRecord} />}
         {D && <TrackLosses days={D.trackDays} />}
         {D && <TrackDays days={D.trackDays} />}
+        {D?.experiments && <TrackExperiments X={D.experiments} drift={D.drift} />}
         <Text style={[styles.small, { marginTop: 14 }]}>Every pick is either a WIN or a LOSS. A WIN means the entry was reached and Target 1 was hit. Anything else is a LOSS, with the reason shown.</Text>
       </ScrollView>
     </View>
+  );
+}
+
+// Rule changes being tested quietly on the same picks; nothing changes until one wins over 20+ sessions
+function TrackExperiments({ X, drift }) {
+  const pct = (v) => (v == null ? '—' : `${Math.round(v)}%`), rr = (v) => (v == null ? '—' : `${v > 0 ? '+' : ''}${v}R`);
+  return (
+    <Card title="Being tested (not used for picks yet)">
+      <Text style={styles.small}>{X.ready ? `${X.sessions} sessions recorded.` : `${X.sessions} of ${X.needed} sessions recorded. Results mean little until ${X.needed}.`}</Text>
+      {X.list.map((e) => (
+        <View key={e.key} style={{ marginTop: 8 }}>
+          <Text style={{ color: C.text, fontWeight: '700', fontSize: 13 }}>{e.name}</Text>
+          {e.test.picks + e.test.skipped ? (
+            <Text style={styles.small}>
+              With it: {pct(e.test.winRate)} wins, {rr(e.test.avgR)} avg on {e.test.picks} picks{e.test.skipped ? ` (${e.test.skipped} skipped)` : ''} · now: {pct(e.base.winRate)} wins, {rr(e.base.avgR)} avg
+            </Text>
+          ) : <Text style={styles.small}>No checked picks yet.</Text>}
+        </View>
+      ))}
+      {drift && !drift.warn && drift.live != null && <Text style={[styles.small, { marginTop: 8 }]}>Live vs backtest (last {drift.n} intraday picks): {drift.live}% won, backtests expected about {drift.expected}%.</Text>}
+      <Text style={[styles.small, { marginTop: 8 }]}>{X.note}</Text>
+    </Card>
   );
 }
 
@@ -540,6 +605,7 @@ function TrackSummary({ T }) {
           <Text style={styles.small}>win rate{s.range ? ` (likely ${Math.round(s.range[0])}–${Math.round(s.range[1])}%)` : ''}</Text>
           <Text style={{ color: C.text, fontSize: 13, marginTop: 6 }}><Text style={{ color: C.green }}>{s.wins} wins</Text> · <Text style={{ color: C.red }}>{s.losses} losses</Text></Text>
           <Text style={[styles.small, { marginTop: 4 }]}>Avg {s.avgR > 0 ? '+' : ''}{s.avgR}R · total {s.totalR > 0 ? '+' : ''}{s.totalR}R</Text>
+          {s.netAvgR != null && <Text style={[styles.small, { color: s.netAvgR > 0 ? C.green : C.red }]}>After costs {s.netAvgR > 0 ? '+' : ''}{s.netAvgR}R a pick</Text>}
           {!s.reliable && <Text style={[styles.small, { color: C.amber, marginTop: 4 }]}>Under 30 picks: not reliable yet</Text>}
         </>
       ) : <Text style={[styles.muted, { marginTop: 6 }]}>Builds up as picks are checked.</Text>}

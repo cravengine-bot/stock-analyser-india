@@ -7,6 +7,7 @@ import { Platform } from 'react-native';
 import { fetchQuote, fetchQuotes } from './engine/quotes';
 import { marketStatus } from './engine/holidays';
 import { getStored, setStored } from './store';
+import { fetchMorningPicks } from './engine/daily';
 
 export const ALERT_TASK = 'stock-price-alerts';
 
@@ -29,6 +30,7 @@ export async function setupNotifications() {
 /** Check every untriggered alert against the latest price; notify and mark the ones that hit */
 export async function checkAlerts({ force = false } = {}) {
   try { await checkMoves({ force }); } catch {}
+  try { await checkEntries(); } catch {}
   const alerts = await getStored('alerts', []);
   const pending = alerts.filter((a) => !a.triggered);
   if (!pending.length) return [];
@@ -81,6 +83,39 @@ export async function checkMoves({ force = false } = {}) {
     } catch {}
   }
   await setStored('moveAlert', { ...cfg, sent });
+  return hits;
+}
+
+/** Entry alerts: once per pick per day, when a home-page intraday pick reaches its entry between 9:30 and 11:30 AM */
+let picksCache = null;
+export async function checkEntries() {
+  if (!(await getStored('entryAlerts', true))) return [];
+  if (marketStatus().state !== 'open') return [];
+  const ist = new Date(Date.now() + 19800000), m = ist.getUTCHours() * 60 + ist.getUTCMinutes(), today = ist.toISOString().slice(0, 10);
+  if (m < 570 || m >= 690) return [];
+  if (!picksCache || picksCache.day !== today || Date.now() - picksCache.at > 30 * 60e3) {
+    const j = await fetchMorningPicks();
+    picksCache = { day: today, at: Date.now(), picks: j.session === today ? [...(j.intraday?.longs || []), ...(j.intraday?.shorts || [])] : [] };
+  }
+  const picks = picksCache.picks.filter((p) => p.entry != null && p.ysym);
+  if (!picks.length) return [];
+  const cfg = await getStored('entrySent', {});
+  const sent = Object.fromEntries(Object.entries(cfg).filter(([, d]) => d === today));
+  const todo = picks.filter((p) => !sent[`${p.sym}:${p.side}`]);
+  if (!todo.length) return [];
+  const q = await fetchQuotes(todo.map((p) => p.ysym));
+  const hits = todo.filter((p) => { const x = q[p.ysym]?.price; return isFinite(x) && (p.side === 'SELL' ? x >= p.entry : x <= p.entry); });
+  for (const p of hits) {
+    sent[`${p.sym}:${p.side}`] = today;
+    const buy = p.side !== 'SELL', cpr = p.cpr ? (buy ? ` Only enter if the first 15-minute candle (9:15–9:30) closed above ₹${p.cpr.BC}.` : ` Only enter if the first 15-minute candle (9:15–9:30) closed below ₹${p.cpr.TC}.`) : '';
+    try {
+      await Notifications.scheduleNotificationAsync({
+        content: { title: `${p.sym} reached its ${buy ? 'buy' : 'sell'} entry ₹${p.entry}`, body: `Now ₹${q[p.ysym].price.toFixed(2)} · stop ₹${p.stop} · Target 1 ₹${p.targets?.[0]}.${cpr} Entry window closes 11:30 AM.`, data: { symbol: p.ysym } },
+        trigger: Platform.OS === 'android' ? { channelId: 'alerts' } : null,
+      });
+    } catch {}
+  }
+  if (hits.length) await setStored('entrySent', sent);
   return hits;
 }
 
