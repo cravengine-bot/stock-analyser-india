@@ -498,8 +498,9 @@ function HolidaysPage({ onBack }) {
   );
 }
 
-const LOSS_ORDER = ['entry', 'gap', 'stop', 'closed', 'time', 'nodata'];
+const LOSS_ORDER = ['unconfirmed', 'entry', 'gap', 'stop', 'closed', 'time', 'nodata'];
 const LOSS_TEXT = {
+  unconfirmed: 'Setup not confirmed (first 15 min)',
   entry: 'Entry never reached',
   gap: 'Gapped past stop',
   stop: 'Stop hit first',
@@ -516,6 +517,7 @@ function TrackPage({ onBack }) {
       <TopBar title="Track record" onBack={onBack} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 30 }}>
         {D ? <TrackSummary T={D.trackRecord} /> : <Text style={styles.muted}>Loading…</Text>}
+        {D?.trackRecord && <TrackByGroup T={D.trackRecord} />}
         {D && <TrackLosses days={D.trackDays} />}
         {D && <TrackDays days={D.trackDays} />}
         <Text style={[styles.small, { marginTop: 14 }]}>Every pick is either a WIN or a LOSS. A WIN means the entry was reached and Target 1 was hit. Anything else is a LOSS, with the reason shown.</Text>
@@ -524,28 +526,67 @@ function TrackPage({ onBack }) {
   );
 }
 
-// Headline numbers for the last 30 sessions, intraday and swing side by side
+// Headline numbers: last 30 sessions or all time, intraday and swing side by side
 function TrackSummary({ T }) {
+  const [all, setAll] = useState(false);
   if (!T) return null;
+  const P = all && T.allTime ? T.allTime : T;
   const Col = ({ title, s }) => (
     <View style={{ flex: 1, backgroundColor: C.card2, borderRadius: 14, padding: 12 }}>
       <Text style={[styles.small, { fontWeight: '700' }]}>{title}</Text>
       {s?.trades ? (
         <>
           <Text style={{ color: s.winRate >= 50 ? C.green : C.red, fontSize: 26, fontWeight: '800', marginTop: 4 }}>{s.winRate}%</Text>
-          <Text style={styles.small}>win rate</Text>
+          <Text style={styles.small}>win rate{s.range ? ` (likely ${Math.round(s.range[0])}–${Math.round(s.range[1])}%)` : ''}</Text>
           <Text style={{ color: C.text, fontSize: 13, marginTop: 6 }}><Text style={{ color: C.green }}>{s.wins} wins</Text> · <Text style={{ color: C.red }}>{s.losses} losses</Text></Text>
           <Text style={[styles.small, { marginTop: 4 }]}>Avg {s.avgR > 0 ? '+' : ''}{s.avgR}R · total {s.totalR > 0 ? '+' : ''}{s.totalR}R</Text>
+          {!s.reliable && <Text style={[styles.small, { color: C.amber, marginTop: 4 }]}>Under 30 picks: not reliable yet</Text>}
         </>
       ) : <Text style={[styles.muted, { marginTop: 6 }]}>Builds up as picks are checked.</Text>}
     </View>
   );
+  const Tab = ({ on, label, onPress }) => (
+    <Pressable onPress={onPress} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: on ? C.blue : C.card2 }}>
+      <Text style={{ color: on ? C.onAccent : C.text, fontSize: 12, fontWeight: '700' }}>{label}</Text>
+    </Pressable>
+  );
   return (
-    <Card title="Last 30 sessions">
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Col title="Intraday" s={T.intraday} />
-        <Col title="Swing" s={T.swing} />
+    <Card title={all ? `All time${T.since ? ` (since ${dayName(T.since)})` : ''}` : 'Last 30 sessions'}>
+      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+        <Tab on={!all} label="30 sessions" onPress={() => setAll(false)} />
+        <Tab on={all} label="All time" onPress={() => setAll(true)} />
       </View>
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Col title="Intraday" s={P.intraday} />
+        <Col title="Swing" s={P.swing} />
+      </View>
+    </Card>
+  );
+}
+
+// Results split by share-price range, for intraday and swing (all time)
+function TrackByGroup({ T }) {
+  const A = T.allTime || T;
+  if (!A.intradayByGroup) return null;
+  const rows = (m) => Object.entries(m || {}).filter(([, s]) => s.trades > 0);
+  const Block = ({ title, m }) => (
+    <View style={{ marginTop: 8 }}>
+      <Text style={{ color: C.text, fontWeight: '700', fontSize: 13 }}>{title}</Text>
+      {rows(m).length === 0 && <Text style={styles.small}>No finished picks yet.</Text>}
+      {rows(m).map(([g, s]) => (
+        <View key={g} style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+          <Text style={{ color: C.text, fontSize: 12, flex: 1 }}>{g}</Text>
+          <Text style={{ color: s.winRate >= 50 ? C.green : C.red, fontSize: 12, fontWeight: '700' }}>{s.winRate}%</Text>
+          <Text style={[styles.small, { width: 120, textAlign: 'right' }]}>{s.wins}W · {s.losses}L{s.reliable ? '' : ' · few'}</Text>
+        </View>
+      ))}
+    </View>
+  );
+  return (
+    <Card title="By price range (all time)" style={{ marginTop: 14 }}>
+      <Block title="Intraday" m={A.intradayByGroup} />
+      <Block title="Swing" m={A.swingByGroup} />
+      <Text style={[styles.small, { marginTop: 8 }]}>"few" = under 30 finished picks, so the win rate can still change a lot.</Text>
     </Card>
   );
 }
