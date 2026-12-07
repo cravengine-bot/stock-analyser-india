@@ -10,7 +10,7 @@ import * as Haptic from '../haptics';
 import { LineChart, RangeBars, ScoreBar } from '../components/Charts';
 import { HBars, IntradayChart, MultiLineChart, ProCandleChart } from '../components/ProCharts';
 import { analyse } from '../engine/analyse';
-import { searchSymbols } from '../engine/data';
+import { istNow, searchSymbols } from '../engine/data';
 import { fetchMorningPicks } from '../engine/daily';
 import { applyCues, commoditySnapshot, CUE_SYMBOLS, liveCues } from '../engine/morning';
 import { nseDashboard } from '../engine/nse';
@@ -346,6 +346,14 @@ function planLevels(plan, R) {
   return L;
 }
 
+// Intraday plans can only be entered 9:30–11:30 AM; after that, while the market is open, the plan has expired for the day.
+function entryWindowClosed(plan) {
+  if (!/^Intraday/.test(plan.kind || '') || plan.entry == null || !['BUY', 'SELL'].includes(plan.side)) return false;
+  if (marketStatus().state !== 'open') return false;
+  const t = istNow(), m = t.getUTCHours() * 60 + t.getUTCMinutes();
+  return m >= 690;
+}
+
 export function PlanCard({ plan, compact, bt, share }) {
   const [why, setWhy] = useState(false);
   const sc = sideColor(plan.side);
@@ -367,13 +375,14 @@ export function PlanCard({ plan, compact, bt, share }) {
         </>
       )}
       {plan.filtered && <Text style={[styles.small, { color: C.amber, marginBottom: 4 }]}>⏸ {plan.filtered}</Text>}
+      {entryWindowClosed(plan) && <Text style={[styles.small, { color: C.amber, marginBottom: 4 }]}>⌛ Expired for today: the entry window (9:30–11:30 AM) has passed. Don't open a new trade; manage any open one with its stop and square off by 3:15 PM.</Text>}
       {plan.entry != null && <Row k="Entry" v={plan.entryZone ? `${inr(plan.entryZone[0])} – ${inr(plan.entryZone[1])}` : inr(plan.entry)} color="#60a5fa" />}
       {plan.stop != null && <Row k={plan.side === 'AVOID' ? 'Exit / stop for holders' : 'Stop-loss'} v={inr(plan.stop)} color="#f97316" />}
       {plan.targets?.map((t, i) => <Row key={i} k={`Target ${i + 1}`} v={inr(t)} color="#a3e635" />)}
       {plan.rr != null && <Row k="Reward : risk (to T1)" v={`${fx(plan.rr, 1)} : 1`} color={plan.rr >= 1.5 ? C.green : C.amber} />}
       {plan.trigger != null && <Row k="Trend-change trigger (close above)" v={inr(plan.trigger)} />}
       {plan.breakoutUp != null && !compact && <Row k="Breakout above / breakdown below" v={`${inr(plan.breakoutUp)} / ${inr(plan.breakdown)}`} />}
-      {plan.cpr && !compact && <Row k={`CPR${plan.narrowCpr ? ' (narrow → trending day likely)' : ''}`} v={`${fmt(plan.cpr.BC)} – ${fmt(plan.cpr.TC)}`} />}
+      {plan.cpr && <Row k={`CPR${plan.narrowCpr ? ' (narrow → trending day likely)' : ''}`} v={`${fmt(plan.cpr.BC)} – ${fmt(plan.cpr.TC)}`} />}
       <Text style={[styles.small, { marginTop: 6, lineHeight: 16 }]}>{plan.note}</Text>
       {(plan.timing || plan.horizon) && <Text style={[styles.small, { lineHeight: 16 }]}>⏱ {plan.timing || plan.horizon}</Text>}
       {bt && (

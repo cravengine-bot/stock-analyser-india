@@ -17,7 +17,7 @@ import { intradayScoreV4, pivots, swingScoreV4 } from '../src/engine/signals4.js
 import { isTradingDay, nextTradingDay, upcomingHolidays } from '../src/engine/holidays.js';
 import { deals, deliveryStats, etfList, foSummary, nifty500, participantOI, recentListings } from './archives.mjs';
 import {
-  backtestIntraday, backtestSwing, ewmaVariance, fastRange, intradayPlanFrom, intradayScore,
+  backtestIntraday, backtestSwing, cpr, ewmaVariance, fastRange, intradayPlanFrom, intradayScore,
   prepareSwingContext, swingPlanFrom, swingScore,
 } from '../src/engine/strategy.js';
 import NIFTY100 from './nifty100.json' with { type: 'json' };
@@ -118,6 +118,10 @@ async function loadBars(sym, session, chunks = 9) {
 
 // Long-only intraday engine chosen by the A/B test on real NSE history (scripts/ab.mjs)
 const INTRADAY = { minQuality: 62, needRegime: true };
+// Home-page bar (owner, 7 Dec 2026): fewer but accurate picks; showing none is fine.
+// Interim values until the bar is chosen from the locked test period.
+const STRICT = { minQuality: 70, minTrades: 15, minPF: 1.3, minT1Rate: 30, minTurnoverCr: 10, maxBuys: 3, maxSells: 2, maxSwing: 3 };
+const gateLog = { illiquid: 0 };
 function intradayAt(bars, I, i, ctx, extra = {}) {
   const s4 = longAt(bars, I, i, ctx, extra);
   if (s4.dir > 0) return s4;
@@ -145,7 +149,13 @@ async function analyseStock(sym, sector, ctx, session, extra) {
   const iPlan = intradayPlanFrom(iSc, rng, I.atr[i], bars[i].c, { prevHigh: bars[i].h });
   const memo = {};
   const btI = backtestIntraday(bars, I, { keepList: true, scorer: (k) => (memo[k] ??= intradayAt(bars, I, k, ctx, { P })) });
-  const sideStat = (side) => { const t = (btI.list || []).filter((x) => x.side === side); return t.length ? { trades: t.length, avgR: t.reduce((a, x) => a + x.r, 0) / t.length, winRate: (100 * t.filter((x) => x.r > 0).length) / t.length } : { trades: 0, avgR: null }; };
+  const sideStat = (side) => {
+    const t = (btI.list || []).filter((x) => x.side === side);
+    if (!t.length) return { trades: 0, avgR: null };
+    const gp = t.filter((x) => x.r > 0).reduce((a, x) => a + x.r, 0), gl = -t.filter((x) => x.r <= 0).reduce((a, x) => a + x.r, 0);
+    return { trades: t.length, avgR: t.reduce((a, x) => a + x.r, 0) / t.length, winRate: (100 * t.filter((x) => x.r > 0).length) / t.length,
+      profitFactor: gl ? gp / gl : gp ? 99 : 0, t1Rate: (100 * t.filter((x) => x.hit === 'T1').length) / t.length };
+  };
   btI.buy = sideStat('BUY'); btI.sell = sideStat('SELL'); delete btI.list;
   const sctx = prepareSwingContext(bars, ctx.nifty);
   const secSym = SECTOR_INDEX[sector]?.[0];
@@ -161,6 +171,7 @@ async function analyseStock(sym, sector, ctx, session, extra) {
   const gaps = bars.slice(-250).map((b, k, a) => (k ? Math.abs(b.o / a[k - 1].c - 1) : 0)).slice(1);
   return {
     sym, ysym: `${sym}.NS`, sector, bars, I, P, i, iSc, iPlan, btI, btS, sctx, sectorRs, sv, del,
+    turnoverCr: bars.slice(-20).reduce((a, b) => a + b.c * b.v, 0) / 20 / 1e7,
     vr: bars[i].v / (I.volSma20[i] || 1), avgGapPct: (gaps.reduce((s, x) => s + x, 0) / gaps.length) * 100,
     price: bars[i].c, d1: (bars[i].c / bars[i - 1].c - 1) * 100, lastDate: bars[i].date,
   };
@@ -212,9 +223,15 @@ async function evaluateHistory(history, session) {
     for (const p of day.intraday || []) {
       if (p.outcome) continue;
       try {
-        const b = (await barsFor(p.sym)).find((x) => x.date === day.session);
+        const daily = await barsFor(p.sym);
+        const k = daily.findIndex((x) => x.date === day.session), b = daily[k];
         if (!b) { if ((Date.parse(session) - Date.parse(day.session)) / 864e5 > 7) p.outcome = { result: 'no data' }; continue; }
-        p.outcome = { ...simulateDaily(p, b), bar: { o: r2(b.o), h: r2(b.h), l: r2(b.l), c: r2(b.c) } };
+        const bar = { o: r2(b.o), h: r2(b.h), l: r2(b.l), c: r2(b.c) };
+        let m5 = [];
+        try { m5 = await upstox5m(p.sym, day.session); } catch (e) { if (errCount++ < 10) log('! 5m', p.sym, e.message); }
+        const prev = daily[k - 1];
+        if (m5.length >= 20 && prev && p.style !== 'breakout') p.outcome = { ...simulate5m(p, m5, cpr(prev.h, prev.l, prev.c)), bar, method: '5m' };
+        else p.outcome = { ...simulateDaily(p, b), bar, method: 'daily' };
       } catch { /* retry tomorrow */ }
     }
     for (const p of day.swing || []) {
@@ -223,6 +240,30 @@ async function evaluateHistory(history, session) {
     }
   }
 }
+// 5-minute check that follows the plan's own rules:
+//  · the first 15-minute candle (9:15–9:30) must close above CPR bottom (buy) / below CPR top (sell)
+//  · entry only between 9:30 and 11:30; square off at 3:15 PM
+//  · within one 5-minute candle that touched both stop and Target 1, the stop counts first
+function simulate5m(p, bars, C) {
+  const R = Math.abs(p.entry - p.stop), t1 = p.targets[0], buy = p.side !== 'SELL';
+  const first = bars.filter((b) => b.m >= 555 && b.m < 570);
+  if (!first.length) return { result: 'no data', r: null };
+  const close15 = first[first.length - 1].c;
+  if (buy ? close15 <= C.BC : close15 >= C.TC) return { result: 'Setup not confirmed', r: 0, close15: r2(close15), cpr: [r2(C.BC), r2(C.TC)] };
+  const k = bars.findIndex((b) => b.m >= 570 && b.m < 690 && (buy ? b.l <= p.entry : b.h >= p.entry));
+  if (k < 0) return { result: 'Not filled', r: 0, window: true };
+  const fill = buy ? Math.min(p.entry, bars[k].o) : Math.max(p.entry, bars[k].o);
+  if (buy ? fill <= p.stop : fill >= p.stop) return { result: 'Skipped (gapped past stop)', r: 0 };
+  const hh = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  for (let j = k; j < bars.length && bars[j].m < 915; j++) {
+    const b = bars[j];
+    if (buy ? b.l <= p.stop : b.h >= p.stop) return { result: 'Stop', r: r2(buy ? (p.stop - fill) / R : (fill - p.stop) / R), filledAt: hh(bars[k].m), exitAt: hh(b.m) };
+    if (buy ? b.h >= t1 : b.l <= t1) return { result: 'Target 1', r: r2(buy ? (t1 - fill) / R : (fill - t1) / R), filledAt: hh(bars[k].m), exitAt: hh(b.m) };
+  }
+  const last = bars.filter((b) => b.m < 915).pop() || bars[bars.length - 1];
+  return { result: 'Closed', r: r2(buy ? (last.c - fill) / R : (fill - last.c) / R), filledAt: hh(bars[k].m), exitAt: '15:15' };
+}
+
 // Daily-bar check: filled if the day traded through the entry; if stop and target were both touched, count the stop.
 function simulateDaily(p, d) {
   const R = Math.abs(p.entry - p.stop), t1 = p.targets[0];
@@ -262,6 +303,13 @@ function simulateSwing(p, bars) {
   const last = bars[Math.min(k + 15, bars.length - 1)], done = bars.length - k > 15;
   return { result: done ? 'Time exit' : 'Open', r: r2((last.c - fill) / R), final: done, days: Math.min(15, bars.length - 1 - k) };
 }
+// Wilson 90% range for a win rate (how sure we can be with this many picks)
+function winRange(wins, n) {
+  if (!n) return null;
+  const z = 1.645, ph = wins / n, d = 1 + (z * z) / n;
+  const c = (ph + (z * z) / (2 * n)) / d, h = (z * Math.sqrt((ph * (1 - ph)) / n + (z * z) / (4 * n * n))) / d;
+  return [r2(100 * Math.max(0, c - h)), r2(100 * Math.min(1, c + h))];
+}
 function trackRecord(days) {
   const stat = (arr) => {
     // Only two outcomes: a WIN (entry filled and Target 1 reached) or a LOSS (everything else).
@@ -271,10 +319,18 @@ function trackRecord(days) {
     const sumR = done.reduce((s, p) => s + (p.outcome.r ?? 0), 0);
     const lossReasons = {};
     for (const p of done) if (verdict(p.outcome) === 'fail') { const k = lossReason(p.outcome); lossReasons[k] = (lossReasons[k] || 0) + 1; }
-    return { trades: done.length, wins, losses: done.length - wins, winRate: r2((100 * wins) / done.length), avgR: r2(sumR / done.length), totalR: r2(sumR), lossReasons };
+    return { trades: done.length, wins, losses: done.length - wins, winRate: r2((100 * wins) / done.length), range: winRange(wins, done.length), avgR: r2(sumR / done.length), totalR: r2(sumR), lossReasons, reliable: done.length >= 30 };
   };
-  const last = days.slice(-30);
-  return { intraday: stat(last.flatMap((d) => d.intraday || [])), swing: stat(last.flatMap((d) => d.swing || [])), sessions: last.length, method: 'WIN = entry filled and Target 1 reached. Everything else is a LOSS. Checked against NSE daily candles; when a day touched both the stop and Target 1, it counts as a stop.' };
+  const byGroup = (arr) => Object.fromEntries(PRICE_GROUPS.map(([label]) => [label, stat(arr.filter((p) => groupOf(p.price ?? p.entry) === label))]));
+  const pack = (ds) => {
+    const I = ds.flatMap((d) => d.intraday || []), S = ds.flatMap((d) => d.swing || []);
+    return { intraday: stat(I), swing: stat(S), intradayByGroup: byGroup(I), swingByGroup: byGroup(S), sessions: ds.length };
+  };
+  const last = pack(days.slice(-30)), all = pack(days);
+  return {
+    ...last, allTime: all, since: days[0]?.session || null,
+    method: 'WIN = entry reached inside 9:30–11:30 after the first 15-minute candle confirmed, and Target 1 hit before the stop (swing: within 15 sessions). Everything else is a LOSS. Checked on 5-minute candles from Upstox where available, otherwise NSE daily candles (stop counted first when both were touched). The range shows how sure the win rate is; under 30 picks it is not reliable yet.',
+  };
 }
 
 // 30-day pass/fail log for the phone: one entry per morning, with a plain reason per pick.
@@ -287,6 +343,7 @@ function verdict(o) {
 }
 // Sub-reason for a LOSS (shown on the Track record page)
 const LOSS_LABELS = {
+  unconfirmed: 'Setup not confirmed (first 15 min)',
   entry: 'Entry never reached',
   gap: 'Gapped past stop',
   stop: 'Stop hit first',
@@ -297,6 +354,7 @@ const LOSS_LABELS = {
 function lossReason(o) {
   const r = o?.result;
   if (['Not filled', 'Not triggered', 'Skipped (gapped above entry)'].includes(r)) return 'entry';
+  if (r === 'Setup not confirmed') return 'unconfirmed';
   if (r === 'Skipped (gapped past stop)') return 'gap';
   if (r === 'Stop') return 'stop';
   if (r === 'Time exit') return 'time';
@@ -310,11 +368,12 @@ function explain(p, kind) {
   const rr = o?.r != null ? ` (${o.r > 0 ? '+' : ''}${o.r}R)` : '';
   if (!o) return `Not checked yet (${lv}).`;
   switch (o.result) {
-    case 'Target 1': return `Hit Target 1 ₹${t1} without touching the stop ₹${p.stop}${o.days != null ? ` in ${o.days + 1} day(s)` : ''}${rr}.${day}`;
-    case 'Stop': return `Hit the stop-loss ₹${p.stop}${o.days != null ? ` after ${o.days + 1} day(s)` : ''}${rr}. If a day touched both the stop and the target, it counts as a stop.${day}`;
+    case 'Target 1': return `Hit Target 1 ₹${t1} without touching the stop ₹${p.stop}${o.days != null ? ` in ${o.days + 1} day(s)` : ''}${o.filledAt ? ` (entered ${o.filledAt}, target ${o.exitAt})` : ''}${rr}.${day}`;
+    case 'Stop': return `Hit the stop-loss ₹${p.stop}${o.days != null ? ` after ${o.days + 1} day(s)` : ''}${o.filledAt ? ` (entered ${o.filledAt}, stopped ${o.exitAt})` : ''}${rr}.${o.method === '5m' ? '' : ' If a day touched both the stop and the target, it counts as a stop.'}${day}`;
     case 'Closed': case 'Closed (T1 touched)': return `Entered at about ₹${p.entry}; neither stop nor target was hit, so it closed at the end of the day${rr}.${day}`;
     case 'Time exit': return `Entered but neither stop nor target was hit within 15 trading days, so it was closed at the last price${rr}.`;
-    case 'Not filled': return kind === 'swing' ? `Price never came to the entry ₹${p.entry} within 5 days, so no trade.` : `Price never reached the entry ₹${p.entry} (${buy ? 'low' : 'high'} stayed away), so no trade.${day}`;
+    case 'Setup not confirmed': return `The first 15-minute candle closed at ₹${o.close15}, ${buy ? 'not above the CPR bottom' : 'not below the CPR top'} (CPR ₹${o.cpr?.[0]}–₹${o.cpr?.[1]}), so the plan said don't enter.${day}`;
+    case 'Not filled': if (o.window) return `Price didn't reach the entry ₹${p.entry} between 9:30 and 11:30, so no entry.${day}`; return kind === 'swing' ? `Price never came to the entry ₹${p.entry} within 5 days, so no trade.` : `Price never reached the entry ₹${p.entry} (${buy ? 'low' : 'high'} stayed away), so no trade.${day}`;
     case 'Not triggered': return `Price did not break above ₹${p.entry}, so no trade.${day}`;
     case 'Skipped (gapped above entry)': return `Opened too far above the entry to chase, so it was skipped.${day}`;
     case 'Skipped (gapped past stop)': return `Opened beyond the stop-loss, so the trade was skipped.${day}`;
@@ -346,6 +405,21 @@ const topByGroup = (picks, per) => {
 
 // Upstox: symbol → instrument key map for the phone's live quotes (public file, no token needed),
 // and a check that the UPSTOX_TOKEN secret works when it is set. Failures never stop the scan.
+let UPSTOX_KEYS = {};
+// 5-minute candles of one past session from Upstox (needs UPSTOX_TOKEN). Returns [] when unavailable.
+// Each bar: { m: minutes after midnight IST, o, h, l, c }
+async function upstox5m(sym, date) {
+  const t = process.env.UPSTOX_TOKEN, key = UPSTOX_KEYS[sym];
+  if (!t || !key) return [];
+  const r = await fetch(`https://api.upstox.com/v3/historical-candle/${encodeURIComponent(key)}/minutes/5/${date}/${date}`, { headers: { Accept: 'application/json', Authorization: `Bearer ${t}` } });
+  if (!r.ok) throw new Error(`Upstox 5m HTTP ${r.status}`);
+  const j = await r.json();
+  return (j?.data?.candles || []).map((c) => {
+    const d = new Date(Date.parse(c[0]) + 19800000);
+    return { m: d.getUTCHours() * 60 + d.getUTCMinutes(), o: c[1], h: c[2], l: c[3], c: c[4] };
+  }).sort((a, b) => a.m - b.m);
+}
+
 async function upstoxSetup() {
   try {
     const r = await fetch('https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz');
@@ -353,6 +427,7 @@ async function upstoxSetup() {
     const all = JSON.parse(zlib.gunzipSync(Buffer.from(await r.arrayBuffer())).toString());
     const keys = Object.fromEntries(all.filter((x) => x.segment === 'NSE_EQ' && ['EQ', 'BE', 'SM', 'ST'].includes(x.instrument_type)).map((x) => [x.trading_symbol, x.instrument_key]));
     fs.writeFileSync(path.join(OUT, 'upstox-keys.json'), JSON.stringify(keys));
+    UPSTOX_KEYS = keys;
     log(`Upstox symbol list: ${Object.keys(keys).length} NSE stocks`);
   } catch (e) { log('! Upstox symbol list', e.message); }
   const t = process.env.UPSTOX_TOKEN;
@@ -408,9 +483,12 @@ async function main() {
     r.sw0 = r.sv(r.i, r.swExtra);
   }
   // News + catalysts for the strongest technical candidates
-  const prelim = results.map((r) => ({ r, pri: Math.max(r.iSc.dir > 0 ? r.iSc.quality : 0, r.sw0.dir > 0 ? r.sw0.quality : 0) })).sort((a, b) => b.pri - a.pri);
+  // Separate shortlists: the best intraday candidates (buy or sell) and the best swing candidates each get a news check
+  const byI = [...results].filter((r) => r.iSc.dir !== 0).sort((a, b) => b.iSc.quality - a.iSc.quality).slice(0, 60);
+  const byS = [...results].filter((r) => r.sw0.dir > 0).sort((a, b) => b.sw0.quality - a.sw0.quality).slice(0, 60);
+  const prelim = [...new Set([...byI, ...byS])].map((r) => ({ r }));
   const plusDays = (iso, n) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
-  await pool(prelim.slice(0, 90), 3, async ({ r }) => {
+  await pool(prelim, 3, async ({ r }) => {
     const name = NAMES[r.sym] || r.sym;
     const key = name.toLowerCase().split(/[\s']/)[0];
     const arts = (await googleNews(`"${name}" shares`, 3).catch(() => [])).filter((a) => {
@@ -442,7 +520,10 @@ async function main() {
     };
     // Intraday (long only): technicals lead; other factors confirm or veto. (+12% live pre-market cue added on the phone.)
     const longEdge = r.btI.buy.trades >= 8 ? r.btI.buy.avgR : null;
-    if (r.iSc.dir > 0 && r.btI.buy.trades >= 8) {
+    const liquid = r.turnoverCr >= STRICT.minTurnoverCr;
+    const strictOk = (q, st) => liquid && q >= STRICT.minQuality && st.trades >= STRICT.minTrades && st.avgR > 0 && st.profitFactor >= STRICT.minPF && (st.t1Rate == null || st.t1Rate >= STRICT.minT1Rate);
+    if (!liquid) gateLog.illiquid++;
+    if (r.iSc.dir > 0 && r.btI.buy.trades >= 8 && strictOk(r.iSc.quality, r.btI.buy)) {
       const factors = {
         technical: r.iSc.quality / 100, backtestEdge: clip((longEdge ?? 0) / 0.3), newsCatalyst: newsS,
         sector: sec, marketRegime: regime, volume: r.vr > 1.5 ? 0.5 : 0, foDelivery: clip(0.6 * (f?.s || 0) + (dl && dl.pct > Math.max(45, dl.avg * 1.15) ? 0.5 : 0)),
@@ -456,7 +537,7 @@ async function main() {
         avgGapPct: r2(r.avgGapPct), hist: historyFor(r.bars), engine: 'v4',
         why: r.iSc.checks.filter((c) => c.s > 0).sort((a, b) => b.w - a.w).slice(0, 4).map((c) => c.why),
       });
-    } else if (r.iSc.dir < 0 && r.btI.sell.trades >= 8) {
+    } else if (r.iSc.dir < 0 && r.btI.sell.trades >= 8 && strictOk(r.iSc.quality, r.btI.sell)) {
       const shortEdge = r.btI.sell.trades >= 8 ? r.btI.sell.avgR : null;
       const factors = {
         technical: r.iSc.quality / 100, backtestEdge: clip((shortEdge ?? r.btI.avgR ?? 0) / 0.3), newsCatalyst: -newsS,
@@ -474,7 +555,7 @@ async function main() {
     // Swing: technical + sentiment (+ delivery, F&O, bulk deals)
     const sw = r.sv(r.i, { ...r.swExtra, news: r.news ? newsS : null });
     const sp = swingPlanFrom(sw, r.bars, r.I, r.i, supportResistance(r.bars, r.I.atr[r.i]));
-    if (sp.side === 'BUY' && !(r.btS.trades >= 5 && r.btS.avgR <= 0) && !r.corpAction) {
+    if (sp.side === 'BUY' && !r.corpAction && strictOk(sw.quality, { trades: r.btS.trades || 0, avgR: r.btS.avgR ?? 0, profitFactor: r.btS.profitFactor ?? 0, t1Rate: r.btS.t1HitRate })) {
       const edge = r.btS.trades >= 5 ? clip((r.btS.avgR || 0) / 0.4) : 0;
       const score = 0.55 * (sw.quality / 100) + 0.15 * edge + 0.15 * newsS + 0.1 * sec + 0.05 * regime;
       swingPicks.push({
@@ -487,6 +568,12 @@ async function main() {
   intradayPicks.sort((a, b) => b.pickScore - a.pickScore);
   shortPicks.sort((a, b) => b.pickScore - a.pickScore);
   swingPicks.sort((a, b) => b.pickScore - a.pickScore);
+  // At most one pick per sector, and a small daily cap (five buys on one day are close to one bet on the market)
+  const capBySector = (arr, max) => { const seen = new Set(), out = []; for (const p of arr) { if (seen.has(p.sector)) continue; seen.add(p.sector); out.push(p); if (out.length >= max) break; } return out; };
+  intradayPicks.splice(0, Infinity, ...capBySector(intradayPicks, STRICT.maxBuys));
+  shortPicks.splice(0, Infinity, ...capBySector(shortPicks, STRICT.maxSells));
+  swingPicks.splice(0, Infinity, ...capBySector(swingPicks, STRICT.maxSwing));
+  log(`Strict gate: ${gateLog.illiquid} stocks below ₹${STRICT.minTurnoverCr} cr daily turnover skipped`);
   // Pools are wider than what's shown: the phone re-ranks with the live pre-market cue and shows up to 6 per group.
   const iGroups = topByGroup(intradayPicks, 9), sGroups = topByGroup(swingPicks, 6);
   const longs = intradayPicks.slice(0, 10), shorts = shortPicks.slice(0, 10), sGroupsShort = topByGroup(shortPicks, 9);
@@ -503,10 +590,10 @@ async function main() {
   history.days = history.days.filter((d) => d.session !== session);
   history.days.push({
     session, generatedAt: new Date().toISOString(),
-    intraday: [...longs.slice(0, 6), ...shorts.slice(0, 4)].map((p) => ({ sym: p.sym, ysym: p.ysym, side: p.side, style: p.style, chaseMax: p.chaseMax, targetR: p.targetR, entry: p.entry, stop: p.stop, targets: p.targets, quality: p.quality, baseScore: p.baseScore })),
-    swing: swingPicks.slice(0, 6).map((p) => ({ sym: p.sym, ysym: p.ysym, side: p.side, headline: p.headline, entry: p.entry, stop: p.stop, targets: p.targets, quality: p.quality })),
+    intraday: [...longs.slice(0, 6), ...shorts.slice(0, 4)].map((p) => ({ sym: p.sym, ysym: p.ysym, price: p.price, sector: p.sector, side: p.side, style: p.style, chaseMax: p.chaseMax, targetR: p.targetR, entry: p.entry, stop: p.stop, targets: p.targets, quality: p.quality, baseScore: p.baseScore })),
+    swing: swingPicks.slice(0, 6).map((p) => ({ sym: p.sym, ysym: p.ysym, price: p.price, sector: p.sector, side: p.side, headline: p.headline, entry: p.entry, stop: p.stop, targets: p.targets, quality: p.quality })),
   });
-  history.days = history.days.slice(-120);
+  // every pick is kept permanently (all-time track record)
 
   const latest = {
     version: 4, generatedAt: new Date().toISOString(), session, lastClose: results[0].lastDate, runSeconds: Math.round((Date.now() - t0) / 1000),
@@ -532,7 +619,8 @@ async function main() {
       swing: d.swing.map((p) => ({ sym: p.sym, result: p.outcome?.result, r: p.outcome?.r })),
     })),
     trackDays: trackDays(history.days, session),
-    method: 'Intraday buys and sells. Ranking: technical setup quality 36%, backtested edge 15%, news & catalysts 14%, live pre-market global cue 12% (on your phone), sector strength 9%, market trend 6%, F&O & delivery 5%, volume 3%. Swing: technical + sentiment quality 55% (includes delivery trend, F&O build-up, bulk deals), backtested edge 15%, news 15%, sector 10%, market trend 5%.',
+    strict: STRICT,
+    method: 'Only stocks that pass a strict bar reach this list: setup quality 70+, at least 15 backtested trades with positive average R, profit factor 1.3+, Target 1 reached first in at least 30% of past trades, ₹10 crore+ daily turnover; at most one pick per sector, 3 buys, 2 sells and 3 swing picks a day. Some days show none. Ranking: technical setup quality 36%, backtested edge 15%, news & catalysts 14%, live pre-market global cue 12% (on your phone), sector strength 9%, market trend 6%, F&O & delivery 5%, volume 3%. Swing: technical + sentiment quality 55% (includes delivery trend, F&O build-up, bulk deals), backtested edge 15%, news 15%, sector 10%, market trend 5%.',
     excludedForCorporateActions: prelim.filter(({ r }) => r.corpAction).map(({ r }) => ({ sym: r.sym, action: r.corpAction, dates: r.corpActionDates })),
     disclaimer: 'Rules-based technical setups for education and research. Not investment advice. Past results do not guarantee future performance.',
   };

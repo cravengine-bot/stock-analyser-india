@@ -1,5 +1,11 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '5.1.0': [
+    'Stricter picks: a stock reaches Home only with setup quality 70+, at least 15 past trades that made money (profit factor 1.3+), Target 1 reached first in 30%+ of past trades, and ₹10 crore+ daily turnover. At most one pick per sector, 3 buys, 2 sells and 3 swing picks a day. Some days will show none, on purpose.',
+    'Honest track record: intraday picks are now checked on 5-minute candles. A pick only counts as entered between 9:30 and 11:30 after the first 15-minute candle confirms, and we can see whether the stop or Target 1 came first.',
+    'Track record keeps every pick forever: switch between 30 sessions and All time, see a likely win-rate range, and results by price range for intraday and swing.',
+    'Stock page: the CPR range is shown on the plan card, and intraday plans show "Expired for today" after 11:30 AM.',
+  ],
   '5.0.4': [
     'Track record now has two results only: WIN (entry reached and Target 1 hit) or LOSS.',
     'Every loss shows its reason: entry never reached, gapped past stop, stop hit first, closed without target, or time exit.',
