@@ -146,7 +146,12 @@ export function intradayScore(bars, I, i, { tf15, live } = {}) {
   return { score: score * 100, quality, agree, dir: trade ? dir : 0, checks, cpr: C, narrowCpr: narrow, nr7 };
 }
 
-export function intradayPlanFrom(sc, rng, atr, price, { style = 'dip', prevHigh, targetR = null, shorts = true } = {}) {
+// targetMode (Target 1 placement), chosen by A/B test on NSE history:
+//  'base'      T1 = max(entry + 1.5R, min(predicted high, entry + 2.5R))  (can sit above the predicted high)
+//  'noStretch' as base, but NO TRADE when the predicted high is below entry + 1.5R
+//  'closer'    T1 = predicted high, kept between entry + 1R and entry + 2.5R; NO TRADE if the predicted high is below entry + 1R
+//  'near'      T1 = entry + 1R
+export function intradayPlanFrom(sc, rng, atr, price, { style = 'dip', prevHigh, targetR = null, shorts = true, targetMode = 'base' } = {}) {
   const { cpr: C } = sc;
   const span = rng.high - rng.low;
   const base = { kind: 'Intraday', quality: sc.quality, score: sc.score, checks: sc.checks, cpr: C, narrowCpr: sc.narrowCpr,
@@ -166,8 +171,13 @@ export function intradayPlanFrom(sc, rng, atr, price, { style = 'dip', prevHigh,
     const entry = r2(clamp(C.TC, rng.low + 0.15 * span, rng.low + 0.55 * span));
     const risk = clamp(entry - (Math.min(C.BC, rng.low) - 0.1 * atr), 0.3 * atr, 0.6 * atr);
     const stop = r2(entry - risk);
-    const t1 = r2(Math.max(entry + 1.5 * risk, Math.min(rng.high, entry + 2.5 * risk)));
-    const t2 = r2(Math.max(t1 + 0.5 * risk, Math.min(Math.max(rng.wideHigh, C.R2), entry + 3.5 * risk)));
+    const room = rng.high - entry; // how far the predicted high is above the entry
+    const tooShort = (targetMode === 'noStretch' && room < 1.5 * risk) || (targetMode === 'closer' && room < 1 * risk);
+    const t1 = tooShort ? null : r2(targetMode === 'closer' ? clamp(rng.high, entry + risk, entry + 2.5 * risk) : targetMode === 'near' ? entry + risk : Math.max(entry + 1.5 * risk, Math.min(rng.high, entry + 2.5 * risk)));
+    const t2 = t1 == null ? null : r2(Math.max(t1 + 0.5 * risk, Math.min(Math.max(rng.wideHigh, C.R2), entry + 3.5 * risk)));
+    if (tooShort) return { ...base, side: 'NO TRADE', headline: 'Bullish, but too little room to Target 1', entry: null, stop: null, targets: [], rr: null, roomShort: true,
+      breakoutUp: r2(rng.high + 0.1 * atr), breakdown: r2(rng.low - 0.1 * atr),
+      note: `Signals are bullish, but the predicted high ₹${r2(rng.high)} is too close to the entry ₹${entry} for a worthwhile Target 1. Skipped to keep picks accurate.` };
     return { ...base, side: 'BUY', headline: 'Buy on dip to CPR / support', entry, entryZone: [r2(entry - 0.1 * atr), r2(entry + 0.1 * atr)], stop, targets: [t1, t2], rr: (t1 - entry) / risk,
       note: `Bullish setup (${sc.checks.filter((x) => x.s > 0).length}/${sc.checks.length} checks agree). Buy near ₹${entry}; only if the first 15-min candle holds above ₹${r2(C.BC)}. Stop ₹${stop}.` };
   }
@@ -175,8 +185,13 @@ export function intradayPlanFrom(sc, rng, atr, price, { style = 'dip', prevHigh,
     const entry = r2(clamp(C.BC, rng.low + 0.45 * span, rng.high - 0.15 * span));
     const risk = clamp(Math.max(C.TC, rng.high) + 0.1 * atr - entry, 0.3 * atr, 0.6 * atr);
     const stop = r2(entry + risk);
-    const t1 = r2(Math.min(entry - 1.5 * risk, Math.max(rng.low, entry - 2.5 * risk)));
-    const t2 = r2(Math.min(t1 - 0.5 * risk, Math.max(Math.min(rng.wideLow, C.S2), entry - 3.5 * risk)));
+    const room = entry - rng.low;
+    const tooShort = (targetMode === 'noStretch' && room < 1.5 * risk) || (targetMode === 'closer' && room < 1 * risk);
+    const t1 = tooShort ? null : r2(targetMode === 'closer' ? clamp(rng.low, entry - 2.5 * risk, entry - risk) : targetMode === 'near' ? entry - risk : Math.min(entry - 1.5 * risk, Math.max(rng.low, entry - 2.5 * risk)));
+    const t2 = t1 == null ? null : r2(Math.min(t1 - 0.5 * risk, Math.max(Math.min(rng.wideLow, C.S2), entry - 3.5 * risk)));
+    if (tooShort) return { ...base, side: 'NO TRADE', headline: 'Bearish, but too little room to Target 1', entry: null, stop: null, targets: [], rr: null, roomShort: true,
+      breakoutUp: r2(rng.high + 0.1 * atr), breakdown: r2(rng.low - 0.1 * atr),
+      note: `Signals are bearish, but the predicted low ₹${r2(rng.low)} is too close to the entry ₹${entry} for a worthwhile Target 1. Skipped to keep picks accurate.` };
     return { ...base, side: 'SELL', headline: 'Sell on rise to CPR / resistance (intraday short)', entry, entryZone: [r2(entry - 0.1 * atr), r2(entry + 0.1 * atr)], stop, targets: [t1, t2], rr: (entry - t1) / risk,
       note: `Bearish setup (${sc.checks.filter((x) => x.s < 0).length}/${sc.checks.length} checks agree). Short near ₹${entry} only if price fails to hold above ₹${r2(C.TC)}. Stop ₹${stop}. Intraday short: must be squared off the same day.` };
   }
@@ -293,7 +308,7 @@ function summarise(trades, extra = {}) {
  * Daily bars can't show whether the stop or the target came first, so a day that touched
  * both is counted as a LOSS (conservative).
  */
-export function backtestIntraday(bars, I, { days = 500, scorer, longOnly = false, keepList = false, variant, style = 'dip', targetR = null } = {}) {
+export function backtestIntraday(bars, I, { days = 500, scorer, longOnly = false, keepList = false, variant, style = 'dip', targetR = null, targetMode = 'base' } = {}) {
   const ev = ewmaVariance(bars);
   const trades = [];
   let signals = 0;
@@ -302,7 +317,8 @@ export function backtestIntraday(bars, I, { days = 500, scorer, longOnly = false
     const sc = scorer ? scorer(i) : intradayScore(bars, I, i);
     if (!sc.dir || (longOnly && sc.dir < 0)) continue;
     signals++;
-    let plan = intradayPlanFrom(sc, fastRange(bars, I, i, ev), I.atr[i], bars[i].c, { style, prevHigh: bars[i].h, targetR });
+    let plan = intradayPlanFrom(sc, fastRange(bars, I, i, ev), I.atr[i], bars[i].c, { style, prevHigh: bars[i].h, targetR, targetMode });
+    if (!plan || plan.entry == null) continue;
     const d = bars[i + 1];
     if (variant && plan.side === 'BUY') plan = variant(plan, bars, I, i, d);
     if (!plan) continue;
@@ -331,7 +347,7 @@ export function backtestIntraday(bars, I, { days = 500, scorer, longOnly = false
       else if (d.l <= t1) { r = (fill - t1) / R; hit = 'T1'; }
       else r = (fill - d.c) / R;
     }
-    trades.push({ date: d.date, side: plan.side, r, hit });
+    trades.push({ date: d.date, side: plan.side, r, hit, q: sc.quality });
   }
   return summarise(trades, { keepList, signals, fillRate: signals ? (100 * trades.length) / signals : 0, days: bars.length - 1 - start, method: 'Daily bars; buy-stop entries fill only above the trigger; stop assumed hit first when both were touched' });
 }

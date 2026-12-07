@@ -1,4 +1,4 @@
-name: Engine A/B test (v3 vs v4)
+name: Engine A/B test
 on:
   workflow_dispatch:
   push:
