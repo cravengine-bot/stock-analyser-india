@@ -15,6 +15,8 @@ import { fetchMorningPicks } from '../engine/daily';
 import { applyCues, commoditySnapshot, CUE_SYMBOLS, liveCues } from '../engine/morning';
 import { nseDashboard } from '../engine/nse';
 import { C, dayName, fmt, inr, signed, tone } from '../theme';
+import { sizePlan } from '../engine/costs';
+import { useStored } from '../store';
 
 export const POPULAR = ['RELIANCE', 'TCS', 'HDFCBANK', 'INFY', 'ICICIBANK', 'SBIN', 'ITC', 'BHARTIARTL', 'LT', 'AXISBANK'];
 const TABS = ['Overview', 'Levels', 'Chart', 'Indicators', 'Global', 'News', 'Fundamentals', 'Risk', 'Data'];
@@ -98,6 +100,13 @@ export function PickCard({ p, run, swing, index = 0 }) {
         </Text>
       )}
       {p.catalysts?.length > 0 && <Text style={[styles.small, { color: p.catalysts[0].dir > 0 ? C.green : p.catalysts[0].dir < 0 ? C.red : C.amber }]} numberOfLines={open ? 3 : 1}>⚡ {p.catalysts[0].type}: {p.catalysts[0].title}</Text>}
+      {p.wonOf?.of > 0 && (
+        <Text style={[styles.small, { color: C.text }]} numberOfLines={1}>
+          Won {p.wonOf.won} of {p.wonOf.of} similar past trades{p.netAvgR != null ? ` · after costs ${p.netAvgR > 0 ? '+' : ''}${p.netAvgR}R a trade` : ''}
+        </Text>
+      )}
+      {!open && p.gates?.length > 0 && <Text style={[styles.small, { color: C.blue }]}>Hold to see the checks it passed and the reasons against</Text>}
+      {open && p.gates?.length > 0 && <GateList gates={p.gates} against={p.against} />}
       {open && p.why?.map((w, i) => <Text key={i} style={styles.small}>• {w}</Text>)}
       {open && p.factors && <Text style={styles.small}>Factors: {Object.entries(p.factors).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${v}`).join(' · ')}</Text>}
     </PressScale>
@@ -284,13 +293,49 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
   );
 }
 
+/** Checks a published pick passed, and the strongest reasons against it */
+function GateList({ gates, against }) {
+  return (
+    <View style={{ marginTop: 6 }}>
+      <Text style={{ color: C.text, fontWeight: '700', fontSize: 12 }}>Checks passed before it reached the home page</Text>
+      {gates.map((g, i) => <Text key={i} style={[styles.small, { color: g.ok ? C.green : C.red }]}>{g.ok ? '✓' : '✗'} {g.name}</Text>)}
+      {against?.length > 0 && (
+        <>
+          <Text style={{ color: C.text, fontWeight: '700', fontSize: 12, marginTop: 4 }}>Reasons against (no pick is perfect)</Text>
+          {against.map((a, i) => <Text key={i} style={[styles.small, { color: C.amber }]}>• {a}</Text>)}
+        </>
+      )}
+    </View>
+  );
+}
+
+/** Position size and trading costs for the user's risk per trade (set in More → Risk per trade) */
+export function SizeBox({ plan, kind = 'intraday' }) {
+  const [risk] = useStored('riskPerTrade', 1000);
+  if (!plan || plan.entry == null || plan.stop == null || !['BUY', 'SELL'].includes(plan.side)) return null;
+  const z = sizePlan(plan, risk, kind);
+  if (!z) return null;
+  if (!z.qty) return <Text style={[styles.small, { marginTop: 6 }]}>With ₹{risk} risk per trade you can't buy even 1 share here (risk per share ₹{fx(z.perShare)}). Change it in More → Risk per trade.</Text>;
+  return (
+    <View style={{ marginTop: 8, backgroundColor: C.card2, borderRadius: 8, padding: 8 }}>
+      <Text style={{ color: C.text, fontWeight: '700', fontSize: 12 }}>If you risk ₹{risk.toLocaleString('en-IN')} on this trade</Text>
+      <Text style={[styles.small, { lineHeight: 16 }]}>
+        Quantity {z.qty} shares · money needed {inr(z.capital)}{kind === 'intraday' ? ' (less with intraday margin)' : ''}{'\n'}
+        Costs (brokerage, STT, charges, slippage) about ₹{Math.round(z.cost)} = {fx(z.costR)}R{'\n'}
+        At Target 1 you keep about ₹{Math.round(z.netT1 ?? 0)} · at the stop you lose about ₹{Math.round(z.netLoss)}
+      </Text>
+      {z.costR > 0.25 && <Text style={[styles.small, { color: C.amber }]}>Costs eat a big part of this trade. A wider stop or bigger size isn't the fix; consider skipping it.</Text>}
+    </View>
+  );
+}
+
 /** The levels published by the morning scan, so the home page and this page never disagree silently */
 function MorningPlanCard({ m, live }) {
   if (!m?.p) return null;
   const p = m.p, near = (a, b) => isFinite(a) && isFinite(b) && Math.abs(a - b) < 0.051;
   const sameES = live && near(live.entry, p.entry) && near(live.stop, p.stop), same = sameES && near(live.targets?.[0], p.targets?.[0]);
   return (
-    <Card title={`Morning ${m.kind} plan (from the ${m.at ? new Date(m.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : 'morning'} scan)`}>
+    <Card title={`Morning ${m.kind} plan · tracked (from the ${m.at ? new Date(m.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : 'morning'} scan)`}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}><Badge text={p.side} color={sideColor(p.side)} /><QualityTag q={p.quality} small /></View>
       <Row k="Entry" v={inr(p.entry)} color="#60a5fa" />
       <Row k="Stop-loss" v={inr(p.stop)} color="#f97316" />
@@ -298,8 +343,11 @@ function MorningPlanCard({ m, live }) {
       <Text style={[styles.small, { marginTop: 4, color: same ? C.green : C.amber }]}>
         {same ? '✓ The live re-analysis below gives the same levels.'
           : sameES ? '✓ Entry and stop match the live re-analysis. Targets differ slightly: on the phone the expected range also uses the neural-network models and global cues.'
-          : 'The live re-analysis below uses newer data (today\'s open, live price, 15-min chart), so its levels can differ. The morning levels are the ones tracked in the track record; prefer the live plan once the market is open.'}
+          : 'The live re-analysis below uses newer data (today\'s open, live price, 15-min chart), so its levels can differ. Only these morning levels count in the track record.'}
       </Text>
+      {p.wonOf?.of > 0 && <Text style={[styles.small, { color: C.text, marginTop: 4 }]}>Won {p.wonOf.won} of {p.wonOf.of} similar past trades{p.netAvgR != null ? ` · after costs ${p.netAvgR > 0 ? '+' : ''}${p.netAvgR}R a trade` : ''}</Text>}
+      {p.gates?.length > 0 && <GateList gates={p.gates} against={p.against} />}
+      <SizeBox plan={p} kind={m.kind === 'swing' ? 'swing' : 'intraday'} />
     </Card>
   );
 }
@@ -354,11 +402,11 @@ function entryWindowClosed(plan) {
   return m >= 690;
 }
 
-export function PlanCard({ plan, compact, bt, share }) {
+export function PlanCard({ plan, compact, bt, share, tracked }) {
   const [why, setWhy] = useState(false);
   const sc = sideColor(plan.side);
   return (
-    <Card title={`${plan.kind} plan`}>
+    <Card title={`${plan.kind} plan${tracked === false ? ' · live update (not tracked)' : ''}`}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
         <Badge text={plan.side} color={sc} />
         <Text style={{ color: C.text, fontWeight: '700', flexShrink: 1, flex: 1 }}>{plan.headline}</Text>
@@ -383,6 +431,7 @@ export function PlanCard({ plan, compact, bt, share }) {
       {plan.trigger != null && <Row k="Trend-change trigger (close above)" v={inr(plan.trigger)} />}
       {plan.breakoutUp != null && !compact && <Row k="Breakout above / breakdown below" v={`${inr(plan.breakoutUp)} / ${inr(plan.breakdown)}`} />}
       {plan.cpr && <Row k={`CPR${plan.narrowCpr ? ' (narrow → trending day likely)' : ''}`} v={`${fmt(plan.cpr.BC)} – ${fmt(plan.cpr.TC)}`} />}
+      {!compact && <SizeBox plan={plan} kind={/^Swing/.test(plan.kind || '') ? 'swing' : 'intraday'} />}
       <Text style={[styles.small, { marginTop: 6, lineHeight: 16 }]}>{plan.note}</Text>
       {(plan.timing || plan.horizon) && <Text style={[styles.small, { lineHeight: 16 }]}>⏱ {plan.timing || plan.horizon}</Text>}
       {bt && (
@@ -439,7 +488,7 @@ function Overview({ A, W, morning }) {
     <>
       <RangeHero R={A.range} />
       {morning && <MorningPlanCard m={morning} live={morning.kind === 'swing' ? A.plans.swing : A.plans.intraday} />}
-      <PlanCard plan={A.plans.intraday} compact share={{ sym: A.symbol.replace(/\.(NS|BO)$/, ''), name: A.name, price: A.price }} />
+      <PlanCard plan={A.plans.intraday} compact tracked={morning ? false : undefined} share={{ sym: A.symbol.replace(/\.(NS|BO)$/, ''), name: A.name, price: A.price }} />
       <Card title={`Overall: ${A.combinedLabel}`}>
         <ScoreBar label="Overall" value={A.combined} />
         <ScoreBar label={`Technical · ${A.techLabel}`} value={A.techScore} />
@@ -479,8 +528,8 @@ function LevelsTab({ R, A, W, morning }) {
       <RangeHero R={R} />
       {A.corpActions?.length > 0 && <Card><Text style={{ color: C.amber }}>⚠ Corporate action: {A.corpActions.map((a) => `${a.purpose} — ex-date ${a.exDate}`).join(', ')}. Prices adjust on the ex-date; levels computed before it won't apply after.</Text></Card>}
       {morning && <MorningPlanCard m={morning} live={morning.kind === 'swing' ? A.plans.swing : A.plans.intraday} />}
-      <PlanCard plan={A.plans.intraday} bt={A.backtest.intraday} share={{ sym: A.symbol.replace(/\.(NS|BO)$/, ''), name: A.name, price: A.price }} />
-      <PlanCard plan={A.plans.swing} bt={A.backtest.swing} share={{ sym: A.symbol.replace(/\.(NS|BO)$/, ''), name: A.name, price: A.price }} />
+      <PlanCard plan={A.plans.intraday} bt={A.backtest.intraday} tracked={morning ? false : undefined} share={{ sym: A.symbol.replace(/\.(NS|BO)$/, ''), name: A.name, price: A.price }} />
+      <PlanCard plan={A.plans.swing} bt={A.backtest.swing} tracked={morning ? false : undefined} share={{ sym: A.symbol.replace(/\.(NS|BO)$/, ''), name: A.name, price: A.price }} />
       <ExtrasCard E={A.extras} />
       {A.plans.exits.length > 0 && (
         <Card title="Entry / exit signals right now">

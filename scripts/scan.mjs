@@ -16,6 +16,7 @@ import { adjustBars, mergeBars, nseCorporateActions, nseHistory, nseIndexHistory
 import { intradayScoreV4, pivots, swingScoreV4 } from '../src/engine/signals4.js';
 import { isTradingDay, nextTradingDay, upcomingHolidays } from '../src/engine/holidays.js';
 import { deals, deliveryStats, etfList, foSummary, nifty500, participantOI, recentListings } from './archives.mjs';
+import { costR } from '../src/engine/costs.js';
 import {
   backtestIntraday, backtestSwing, cpr, ewmaVariance, fastRange, intradayPlanFrom, intradayScore,
   prepareSwingContext, swingPlanFrom, swingScore,
@@ -147,6 +148,7 @@ async function analyseStock(sym, sector, ctx, session, extra) {
   const iSc = intradayAt(bars, I, i, ctx, { P, vix: ctx.vix, deliveryPct: del?.pct, deliveryAvg: del?.avg });
   const rng = fastRange(bars, I, i, ewmaVariance(bars));
   const iPlan = intradayPlanFrom(iSc, rng, I.atr[i], bars[i].c, { prevHigh: bars[i].h });
+  const iPlanCloser = intradayPlanFrom(iSc, rng, I.atr[i], bars[i].c, { prevHigh: bars[i].h, targetMode: 'closer' }); // shadow experiment
   const memo = {};
   const btI = backtestIntraday(bars, I, { keepList: true, scorer: (k) => (memo[k] ??= intradayAt(bars, I, k, ctx, { P })) });
   const sideStat = (side) => {
@@ -170,7 +172,7 @@ async function analyseStock(sym, sector, ctx, session, extra) {
   const btS = backtestSwing(bars, I, sctx, { scorer: (k) => sv(k) });
   const gaps = bars.slice(-250).map((b, k, a) => (k ? Math.abs(b.o / a[k - 1].c - 1) : 0)).slice(1);
   return {
-    sym, ysym: `${sym}.NS`, sector, bars, I, P, i, iSc, iPlan, btI, btS, sctx, sectorRs, sv, del,
+    sym, ysym: `${sym}.NS`, sector, bars, I, P, i, iSc, iPlan, iPlanCloser, btI, btS, sctx, sectorRs, sv, del,
     turnoverCr: bars.slice(-20).reduce((a, b) => a + b.c * b.v, 0) / 20 / 1e7,
     vr: bars[i].v / (I.volSma20[i] || 1), avgGapPct: (gaps.reduce((s, x) => s + x, 0) / gaps.length) * 100,
     price: bars[i].c, d1: (bars[i].c / bars[i - 1].c - 1) * 100, lastDate: bars[i].date,
@@ -209,6 +211,7 @@ const compact = (plan) => plan && {
   side: plan.side, headline: plan.headline, entry: r2(plan.entry), entryZone: plan.entryZone?.map(r2), stop: r2(plan.stop),
   targets: (plan.targets || []).map(r2), rr: plan.rr == null ? null : r2(plan.rr), quality: r2(plan.quality), note: plan.note,
   style: plan.style, chaseMax: plan.chaseMax, targetR: plan.targetR, exitRule: plan.exitRule, trigger: plan.trigger,
+  cpr: plan.cpr ? { BC: r2(plan.cpr.BC), TC: r2(plan.cpr.TC) } : undefined,
 };
 const btCompact = (b) => b && { trades: b.trades, winRate: r2(b.winRate), avgR: r2(b.avgR), profitFactor: r2(b.profitFactor), t1HitRate: r2(b.t1HitRate) };
 // Recent history shipped to the phone so it can measure this stock's sensitivity to world markets
@@ -230,8 +233,11 @@ async function evaluateHistory(history, session) {
         let m5 = [];
         try { m5 = await upstox5m(p.sym, day.session); } catch (e) { if (errCount++ < 10) log('! 5m', p.sym, e.message); }
         const prev = daily[k - 1];
-        if (m5.length >= 20 && prev && p.style !== 'breakout') p.outcome = { ...simulate5m(p, m5, cpr(prev.h, prev.l, prev.c)), bar, method: '5m' };
-        else p.outcome = { ...simulateDaily(p, b), bar, method: 'daily' };
+        if (m5.length >= 20 && prev && p.style !== 'breakout') {
+          const C = cpr(prev.h, prev.l, prev.c);
+          p.outcome = { ...simulate5m(p, m5, C), bar, method: '5m' };
+          if (p.shadow) p.shadowOutcome = shadowRun(p, m5, C);
+        } else p.outcome = { ...simulateDaily(p, b), bar, method: 'daily' };
       } catch { /* retry tomorrow */ }
     }
     for (const p of day.swing || []) {
@@ -262,6 +268,56 @@ function simulate5m(p, bars, C) {
   }
   const last = bars.filter((b) => b.m < 915).pop() || bars[bars.length - 1];
   return { result: 'Closed', r: r2(buy ? (last.c - fill) / R : (fill - last.c) / R), filledAt: hh(bars[k].m), exitAt: '15:15' };
+}
+
+// Shadow experiments: the same pick, re-checked on the same 5-minute candles with one rule changed.
+// Not shown as picks; only compared with the normal result once 20+ sessions are recorded.
+// skip:true means the changed rule would not have taken the trade at all.
+function shadowRun(p, bars, C) {
+  const sh = p.shadow, buy = p.side !== 'SELL', base = simulate5m(p, bars, C), lite = (o) => ({ result: o.result, r: o.r ?? null });
+  const out = {};
+  if (sh.closerT1 != null) out.closer = lite(simulate5m({ ...p, targets: [sh.closerT1] }, bars, C));
+  const R = Math.abs(p.entry - p.stop);
+  if (R > 0) out.near = lite(simulate5m({ ...p, targets: [r2(buy ? p.entry + R : p.entry - R)] }, bars, C));
+  if (sh.structStop != null && sh.atr) {
+    const risk = Math.abs(p.entry - sh.structStop), wrongSide = buy ? sh.structStop >= p.entry : sh.structStop <= p.entry;
+    out.structStop = wrongSide || risk > sh.atr ? { skip: true } : lite(simulate5m({ ...p, stop: sh.structStop }, bars, C));
+  }
+  const open = bars.find((b) => b.m >= 555)?.o;
+  if (open != null) out.gapRule = (buy ? open < C.BC : open > C.TC) ? { skip: true } : lite(base);
+  if (sh.sectorUp != null) out.sectorGate = (buy ? !sh.sectorUp : sh.sectorUp) ? { skip: true } : lite(base);
+  return out;
+}
+const EXPERIMENTS = {
+  near: 'Target 1 at 1R (same distance as the stop)',
+  closer: 'Closer Target 1 (predicted high, 1R to 2.5R)',
+  structStop: 'Stop just beyond the CPR (skip if risk > 1 ATR)',
+  gapRule: 'Skip when the open is on the wrong side of the CPR',
+  sectorGate: 'Only trade with the sector trend',
+};
+// Compare each experiment with the normal rules on the same picks. Needs 20 sessions before it means anything.
+function experimentStats(days) {
+  const recs = days.flatMap((d) => (d.intraday || []).filter((p) => p.shadowOutcome && ['pass', 'fail'].includes(verdict(p.outcome))).map((p) => ({ ...p, session: d.session })));
+  const sessions = new Set(recs.map((p) => p.session)).size;
+  const stats = (arr, get) => {
+    const taken = arr.map(get).filter((o) => o && !o.skip);
+    const wins = taken.filter((o) => o.result === 'Target 1').length, sumR = taken.reduce((a, o) => a + (o.r ?? 0), 0);
+    return { picks: taken.length, skipped: arr.length - taken.length, wins, winRate: taken.length ? r2((100 * wins) / taken.length) : null, avgR: taken.length ? r2(sumR / taken.length) : null };
+  };
+  const list = Object.entries(EXPERIMENTS).map(([key, name]) => {
+    const arr = recs.filter((p) => p.shadowOutcome[key]);
+    return { key, name, test: stats(arr, (p) => p.shadowOutcome[key]), base: stats(arr, (p) => p.outcome) };
+  });
+  return { sessions, needed: 20, ready: sessions >= 20, list, note: 'Each experiment is checked on the same picks and the same 5-minute candles as the real result. Nothing changes in the app until an experiment beats the normal rules over 20+ sessions, with more wins and a better average R.' };
+}
+// Drift: is the live win rate falling well below what the backtest promised for the same picks?
+function driftCheck(days) {
+  const recs = days.slice(-20).flatMap((d) => d.intraday || []).filter((p) => p.btT1 != null && ['pass', 'fail'].includes(verdict(p.outcome)));
+  if (recs.length < 10) return { n: recs.length, warn: false, note: 'Needs at least 10 finished picks.' };
+  const live = (100 * recs.filter((p) => verdict(p.outcome) === 'pass').length) / recs.length;
+  const expected = recs.reduce((a, p) => a + p.btT1, 0) / recs.length, range = winRange(recs.filter((p) => verdict(p.outcome) === 'pass').length, recs.length);
+  const warn = range[1] < expected; // even the top of the live range is below the backtest
+  return { n: recs.length, live: r2(live), expected: r2(expected), range, warn, note: warn ? 'Live results are clearly below the backtest. Treat picks with extra care until this recovers.' : 'Live results are in line with the backtest.' };
 }
 
 // Daily-bar check: filled if the day traded through the entry; if stop and target were both touched, count the stop.
@@ -311,7 +367,7 @@ function winRange(wins, n) {
   return [r2(100 * Math.max(0, c - h)), r2(100 * Math.min(1, c + h))];
 }
 function trackRecord(days) {
-  const stat = (arr) => {
+  const stat = (arr, kind = 'intraday') => {
     // Only two outcomes: a WIN (entry filled and Target 1 reached) or a LOSS (everything else).
     const done = arr.filter((p) => ['pass', 'fail'].includes(verdict(p.outcome)));
     if (!done.length) return { trades: 0 };
@@ -319,12 +375,14 @@ function trackRecord(days) {
     const sumR = done.reduce((s, p) => s + (p.outcome.r ?? 0), 0);
     const lossReasons = {};
     for (const p of done) if (verdict(p.outcome) === 'fail') { const k = lossReason(p.outcome); lossReasons[k] = (lossReasons[k] || 0) + 1; }
-    return { trades: done.length, wins, losses: done.length - wins, winRate: r2((100 * wins) / done.length), range: winRange(wins, done.length), avgR: r2(sumR / done.length), totalR: r2(sumR), lossReasons, reliable: done.length >= 30 };
+    const filled = done.filter((p) => FILLED.includes(p.outcome.result) && p.entry != null && p.stop != null);
+    const costSum = filled.reduce((a, p) => a + (costR(p.entry, p.stop, kind) || 0), 0);
+    return { trades: done.length, wins, losses: done.length - wins, winRate: r2((100 * wins) / done.length), range: winRange(wins, done.length), avgR: r2(sumR / done.length), netAvgR: r2((sumR - costSum) / done.length), totalR: r2(sumR), lossReasons, reliable: done.length >= 30 };
   };
-  const byGroup = (arr) => Object.fromEntries(PRICE_GROUPS.map(([label]) => [label, stat(arr.filter((p) => groupOf(p.price ?? p.entry) === label))]));
+  const byGroup = (arr, kind) => Object.fromEntries(PRICE_GROUPS.map(([label]) => [label, stat(arr.filter((p) => groupOf(p.price ?? p.entry) === label), kind)]));
   const pack = (ds) => {
     const I = ds.flatMap((d) => d.intraday || []), S = ds.flatMap((d) => d.swing || []);
-    return { intraday: stat(I), swing: stat(S), intradayByGroup: byGroup(I), swingByGroup: byGroup(S), sessions: ds.length };
+    return { intraday: stat(I), swing: stat(S, 'swing'), intradayByGroup: byGroup(I, 'intraday'), swingByGroup: byGroup(S, 'swing'), sessions: ds.length };
   };
   const last = pack(days.slice(-30)), all = pack(days);
   return {
@@ -336,6 +394,7 @@ function trackRecord(days) {
 // 30-day pass/fail log for the phone: one entry per morning, with a plain reason per pick.
 // A day drops off once it is more than 30 calendar days old.
 const PENDING = ['Waiting for entry', 'Open'];
+const FILLED = ['Target 1', 'Stop', 'Closed', 'Closed (T1 touched)', 'Time exit'];
 // WIN = entry filled and Target 1 reached. Every other finished pick is a LOSS.
 function verdict(o) {
   if (!o || PENDING.includes(o.result)) return 'pending';
@@ -395,6 +454,49 @@ function trackDays(days, session) {
     return { session: d.session, passed: n('pass'), failed: n('fail'), pending: n('pending'), intraday, swing };
   });
 }
+
+// ---------------------------------------------------------------- pick details for the cards
+// Gates the pick passed (all must pass to be published), the strongest reasons against, cost in R,
+// and shadow-experiment data recorded with the pick (closer Target 1, structural stop, sector trend).
+function pickExtras(r, st, dir) {
+  const plan = r.iPlan, cR = plan.entry != null ? costR(plan.entry, plan.stop, 'intraday') : null;
+  const sectorTrend = SECTOR_TREND[r.sector];
+  return {
+    gates: [
+      { name: `Setup quality ${Math.round(r.iSc.quality)} (need ${STRICT.minQuality}+)`, ok: r.iSc.quality >= STRICT.minQuality },
+      { name: `${st.trades} past trades (need ${STRICT.minTrades}+)`, ok: st.trades >= STRICT.minTrades },
+      { name: `Profit factor ${r2(st.profitFactor)} (need ${STRICT.minPF}+)`, ok: st.profitFactor >= STRICT.minPF },
+      { name: `Target 1 reached first in ${Math.round(st.t1Rate)}% of past trades (need ${STRICT.minT1Rate}%+)`, ok: st.t1Rate >= STRICT.minT1Rate },
+      { name: `₹${Math.round(r.turnoverCr)} crore traded a day (need ₹${STRICT.minTurnoverCr}+)`, ok: r.turnoverCr >= STRICT.minTurnoverCr },
+      { name: dir > 0 ? 'Nifty in an uptrend' : 'Sell rules (v3) agree', ok: true },
+    ],
+    against: r.iSc.checks.filter((c) => Math.sign(c.s) === -dir).sort((a, b) => b.w - a.w).slice(0, 3).map((c) => c.why),
+    wonOf: { won: Math.round((st.t1Rate / 100) * st.trades), of: st.trades },
+    costR: r2(cR), netAvgR: cR != null && st.avgR != null ? r2(st.avgR - cR) : null,
+    shadow: {
+      closerT1: r.iPlanCloser?.targets?.[0] ?? null,
+      structStop: plan.cpr && plan.entry != null ? r2(dir > 0 ? plan.cpr.BC - 0.1 * r.I.atr[r.i] : plan.cpr.TC + 0.1 * r.I.atr[r.i]) : null,
+      atr: r2(r.I.atr[r.i]), sectorUp: sectorTrend == null ? null : sectorTrend > 0,
+    },
+  };
+}
+function swingExtras(r, sw, sp) {
+  const b = r.btS || {}, cR = sp.entry != null ? costR(sp.entry, sp.stop, 'swing') : null;
+  return {
+    gates: [
+      { name: `Setup quality ${Math.round(sw.quality)} (need ${STRICT.minQuality}+)`, ok: sw.quality >= STRICT.minQuality },
+      { name: `${b.trades || 0} past trades (need ${STRICT.minTrades}+)`, ok: (b.trades || 0) >= STRICT.minTrades },
+      { name: `Profit factor ${r2(b.profitFactor)} (need ${STRICT.minPF}+)`, ok: b.profitFactor >= STRICT.minPF },
+      { name: `Target 1 reached first in ${Math.round(b.t1HitRate || 0)}% of past trades (need ${STRICT.minT1Rate}%+)`, ok: (b.t1HitRate || 0) >= STRICT.minT1Rate },
+      { name: `₹${Math.round(r.turnoverCr)} crore traded a day (need ₹${STRICT.minTurnoverCr}+)`, ok: r.turnoverCr >= STRICT.minTurnoverCr },
+      { name: 'No results or corporate action in the window', ok: !r.corpAction },
+    ],
+    against: sw.checks.filter((c) => c.s < 0).sort((a, b2) => b2.w - a.w).slice(0, 3).map((c) => `${c.name}: ${c.why}`),
+    wonOf: { won: Math.round(((b.t1HitRate || 0) / 100) * (b.trades || 0)), of: b.trades || 0 },
+    costR: r2(cR), netAvgR: cR != null && b.avgR != null ? r2(b.avgR - cR) : null,
+  };
+}
+let SECTOR_TREND = {};
 
 // ---------------------------------------------------------------- main
 const topByGroup = (picks, per) => {
@@ -458,6 +560,7 @@ async function main() {
 
   const ctx = await marketContext(session);
   log('Context ready. Session', session, 'regime', ctx.regime, 'VIX', ctx.vix);
+  for (const [sector, [sym]] of Object.entries(SECTOR_INDEX)) { const x = ctx.sectors.find((y) => y.sym === sym); if (x) SECTOR_TREND[sector] = x.trend; }
 
   // Official end-of-day archives (each optional — the scan still runs if one is missing)
   const safe = async (label, fn, dflt) => { try { const v = await fn(); log(`${label} ✓`); return v; } catch (e) { log(`! ${label}`, e.message); return dflt; } };
@@ -533,7 +636,8 @@ async function main() {
       if (!veto) intradayPicks.push({
         sym: r.sym, ysym: r.ysym, name: NAMES[r.sym] || r.sym, sector: r.sector, price: r2(r.price), d1: r2(r.d1), dir: 1, baseScore: r2(base * 100), pickScore: r2(base * 100),
         group: groupOf(r.price), factors: Object.fromEntries(Object.entries(factors).map(([k, v]) => [k, r2(v)])), ...compact(r.iPlan), backtest: btCompact(r.btI), catalysts, ...extras,
-        sideBacktest: { side: 'BUY', trades: r.btI.buy.trades, avgR: r2(r.btI.buy.avgR), winRate: r2(r.btI.buy.winRate) },
+        sideBacktest: { side: 'BUY', trades: r.btI.buy.trades, avgR: r2(r.btI.buy.avgR), winRate: r2(r.btI.buy.winRate), t1Rate: r2(r.btI.buy.t1Rate), profitFactor: r2(r.btI.buy.profitFactor) },
+        ...pickExtras(r, r.btI.buy, 1),
         avgGapPct: r2(r.avgGapPct), hist: historyFor(r.bars), engine: 'v4',
         why: r.iSc.checks.filter((c) => c.s > 0).sort((a, b) => b.w - a.w).slice(0, 4).map((c) => c.why),
       });
@@ -547,7 +651,8 @@ async function main() {
       const veto = (shortEdge ?? r.btI.avgR ?? 0) <= 0 || factors.newsCatalyst < -0.4 || !!r.corpAction || (f && f.s >= 1);
       if (!veto) shortPicks.push({
         sym: r.sym, ysym: r.ysym, name: NAMES[r.sym] || r.sym, sector: r.sector, price: r2(r.price), d1: r2(r.d1), dir: -1, baseScore: r2(base * 100), pickScore: r2(base * 100),
-        group: groupOf(r.price), factors: Object.fromEntries(Object.entries(factors).map(([k, v]) => [k, r2(v)])), ...compact(r.iPlan), backtest: btCompact(r.btI), sideBacktest: r.btI.sell.trades ? { side: 'SELL', trades: r.btI.sell.trades, avgR: r2(r.btI.sell.avgR), winRate: r2(r.btI.sell.winRate) } : null,
+        group: groupOf(r.price), factors: Object.fromEntries(Object.entries(factors).map(([k, v]) => [k, r2(v)])), ...compact(r.iPlan), backtest: btCompact(r.btI), sideBacktest: r.btI.sell.trades ? { side: 'SELL', trades: r.btI.sell.trades, avgR: r2(r.btI.sell.avgR), winRate: r2(r.btI.sell.winRate), t1Rate: r2(r.btI.sell.t1Rate), profitFactor: r2(r.btI.sell.profitFactor) } : null,
+        ...pickExtras(r, r.btI.sell, -1),
         catalysts, ...extras, avgGapPct: r2(r.avgGapPct), hist: historyFor(r.bars), engine: 'v3 short rules',
         why: r.iSc.checks.filter((c) => c.s < 0).sort((a, b) => b.w - a.w).slice(0, 4).map((c) => c.why),
       });
@@ -560,7 +665,7 @@ async function main() {
       const score = 0.55 * (sw.quality / 100) + 0.15 * edge + 0.15 * newsS + 0.1 * sec + 0.05 * regime;
       swingPicks.push({
         sym: r.sym, ysym: r.ysym, name: NAMES[r.sym] || r.sym, sector: r.sector, price: r2(r.price), pickScore: r2(score * 100), group: groupOf(r.price), ...compact(sp), tech: r2(sw.tech), sentiment: r2(sw.sentiment),
-        backtest: btCompact(r.btS), catalysts, ...extras, engine: 'v4',
+        backtest: btCompact(r.btS), catalysts, ...extras, engine: 'v4', ...swingExtras(r, sw, sp),
         why: sw.checks.filter((c) => c.s > 0).sort((a, b) => b.w - a.w).slice(0, 4).map((c) => `${c.name}: ${c.why}`),
       });
     }
@@ -590,8 +695,8 @@ async function main() {
   history.days = history.days.filter((d) => d.session !== session);
   history.days.push({
     session, generatedAt: new Date().toISOString(),
-    intraday: [...longs.slice(0, 6), ...shorts.slice(0, 4)].map((p) => ({ sym: p.sym, ysym: p.ysym, price: p.price, sector: p.sector, side: p.side, style: p.style, chaseMax: p.chaseMax, targetR: p.targetR, entry: p.entry, stop: p.stop, targets: p.targets, quality: p.quality, baseScore: p.baseScore })),
-    swing: swingPicks.slice(0, 6).map((p) => ({ sym: p.sym, ysym: p.ysym, price: p.price, sector: p.sector, side: p.side, headline: p.headline, entry: p.entry, stop: p.stop, targets: p.targets, quality: p.quality })),
+    intraday: [...longs.slice(0, 6), ...shorts.slice(0, 4)].map((p) => ({ sym: p.sym, ysym: p.ysym, price: p.price, sector: p.sector, side: p.side, style: p.style, chaseMax: p.chaseMax, targetR: p.targetR, entry: p.entry, stop: p.stop, targets: p.targets, quality: p.quality, baseScore: p.baseScore, btT1: p.sideBacktest?.t1Rate, shadow: p.shadow })),
+    swing: swingPicks.slice(0, 6).map((p) => ({ sym: p.sym, ysym: p.ysym, price: p.price, sector: p.sector, side: p.side, headline: p.headline, entry: p.entry, stop: p.stop, targets: p.targets, quality: p.quality, btT1: p.backtest?.t1HitRate })),
   });
   // every pick is kept permanently (all-time track record)
 
@@ -619,6 +724,8 @@ async function main() {
       swing: d.swing.map((p) => ({ sym: p.sym, result: p.outcome?.result, r: p.outcome?.r })),
     })),
     trackDays: trackDays(history.days, session),
+    drift: driftCheck(history.days.filter((d) => d.session < session)),
+    experiments: experimentStats(history.days.filter((d) => d.session < session)),
     strict: STRICT,
     method: 'Only stocks that pass a strict bar reach this list: setup quality 70+, at least 15 backtested trades with positive average R, profit factor 1.3+, Target 1 reached first in at least 30% of past trades, ₹10 crore+ daily turnover; at most one pick per sector, 3 buys, 2 sells and 3 swing picks a day. Some days show none. Ranking: technical setup quality 36%, backtested edge 15%, news & catalysts 14%, live pre-market global cue 12% (on your phone), sector strength 9%, market trend 6%, F&O & delivery 5%, volume 3%. Swing: technical + sentiment quality 55% (includes delivery trend, F&O build-up, bulk deals), backtested edge 15%, news 15%, sector 10%, market trend 5%.',
     excludedForCorporateActions: prelim.filter(({ r }) => r.corpAction).map(({ r }) => ({ sym: r.sym, action: r.corpAction, dates: r.corpActionDates })),

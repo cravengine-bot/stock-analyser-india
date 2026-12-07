@@ -1,5 +1,12 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '5.2.0': [
+    'Every home-page pick now shows the checks it passed, the strongest reasons against it, and "won X of Y similar past trades". Hold a pick card to see them.',
+    'Costs included: plans show quantity, money needed and trading costs (brokerage, STT, charges, slippage) for your risk per trade. Set it in More → Risk per trade (default ₹1,000).',
+    'Track record shows profit after costs, a warning if live results fall below the backtest, and a "Being tested" card for rule changes we are trying quietly.',
+    'Entry alerts: a notification when one of today\'s intraday picks reaches its entry between 9:30 and 11:30 AM. Turn off in More.',
+    'The stock page now marks the morning plan as tracked and the live plan as a live update that is not tracked.',
+  ],
   '5.1.0': [
     'Stricter picks: a stock reaches Home only with setup quality 70+, at least 15 past trades that made money (profit factor 1.3+), Target 1 reached first in 30%+ of past trades, and ₹10 crore+ daily turnover. At most one pick per sector, 3 buys, 2 sells and 3 swing picks a day. Some days will show none, on purpose.',
     'Honest track record: intraday picks are now checked on 5-minute candles. A pick only counts as entered between 9:30 and 11:30 after the first 15-minute candle confirms, and we can see whether the stop or Target 1 came first.',
