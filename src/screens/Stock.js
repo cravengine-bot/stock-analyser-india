@@ -77,8 +77,8 @@ export function PickCard({ p, run, swing, index = 0 }) {
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
         <Badge text={p.side} color={sideColor(p.side)} />
-        <QualityTag q={p.quality} small />
-        <Text style={[styles.small, { flex: 1, textAlign: 'right' }]}>rank {Math.round(p.pickScore)}</Text>
+        {!p.model && <QualityTag q={p.quality} small />}
+        <Text style={[styles.small, { flex: 1, textAlign: 'right' }]}>{p.chance != null ? `${Math.round(p.chance)}% chance` : `rank ${Math.round(p.pickScore)}`}</Text>
         <Pressable hitSlop={8} onPress={() => shareSetup({ sym: p.sym, name: p.name, plan: p, kind: swing ? 'Swing' : 'Intraday', price: p.price })} style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: C.card2 }}>
           <Text style={{ color: C.blue, fontSize: 12, fontWeight: '700' }}>Share</Text>
         </Pressable>
@@ -90,8 +90,9 @@ export function PickCard({ p, run, swing, index = 0 }) {
         <Text style={styles.kv}>R:R <Text style={{ color: C.text }}>{fx(p.rr, 1)}</Text></Text>
       </View>
       <Text style={[styles.small, { marginTop: 4 }]} numberOfLines={open ? 6 : 2}>
-        {swing ? `Tech ${Math.round(p.tech)} · Sentiment ${Math.round(p.sentiment)} · ` : ''}
-        {(() => { const b = p.sideBacktest || p.backtest; return b?.trades ? `Backtest${p.sideBacktest ? ` (${p.sideBacktest.side === 'SELL' ? 'sells' : 'buys'})` : ''}: ${Math.round(b.winRate)}% wins, ${b.avgR > 0 ? '+' : ''}${b.avgR}R avg (${b.trades} trades)` : 'Backtest: too few trades'; })()}
+        {p.model ? `Model chance ${Math.round(p.chance)}% of Target 1 before the stop · locked 6-month test: ${p.model === 'big-swing' ? 53 : 57}% of picks hit Target 1` : null}
+        {!p.model && swing ? `Tech ${Math.round(p.tech)} · Sentiment ${Math.round(p.sentiment)} · ` : ''}
+        {!p.model && (() => { const b = p.sideBacktest || p.backtest; return b?.trades ? `Backtest${p.sideBacktest ? ` (${p.sideBacktest.side === 'SELL' ? 'sells' : 'buys'})` : ''}: ${Math.round(b.winRate)}% wins, ${b.avgR > 0 ? '+' : ''}${b.avgR}R avg (${b.trades} trades)` : 'Backtest: too few trades'; })()}
         {p.preMarketPct != null ? ` · Live global cue ${signed(p.preMarketPct)}${p.cueAgainst ? ' ⚠ against the trade' : ''}` : ''}
       </Text>
       {(p.delivery || p.fo) && (
@@ -337,7 +338,7 @@ function MorningPlanCard({ m, live }) {
   const sameES = live && near(live.entry, p.entry) && near(live.stop, p.stop), same = sameES && near(live.targets?.[0], p.targets?.[0]);
   return (
     <Card title={`Morning ${m.kind} plan · tracked (from the ${m.at ? new Date(m.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : 'morning'} scan)`}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}><Badge text={p.side} color={sideColor(p.side)} /><QualityTag q={p.quality} small /></View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}><Badge text={p.side} color={sideColor(p.side)} />{!p.model && <QualityTag q={p.quality} small />}</View>
       <Row k="Entry" v={inr(p.entry)} color="#60a5fa" />
       <Row k="Stop-loss" v={inr(p.stop)} color="#f97316" />
       {p.targets?.map((t, i) => <Row key={i} k={`Target ${i + 1}`} v={inr(t)} color="#a3e635" />)}

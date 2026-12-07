@@ -9,6 +9,30 @@ import { C, dayName, fmt, inr, signed, tone } from '../theme';
 import { EmptyState, Shimmer } from '../components/Motion';
 import { Hero } from '../components/Logo';
 import { Card, heat, LiveLabel, PickCard, Row, styles } from './Stock';
+import { picks930 } from '../engine/live930';
+
+/** Intraday buys chosen at 9:30 from the 9:15–9:30 candle (needs the Upstox key) */
+function Picks930({ at930, run }) {
+  const [R, setR] = useState(null), [busy, setBusy] = useState(false);
+  const load = async (force) => { setBusy(true); try { setR(await picks930(at930, { force })); } finally { setBusy(false); } };
+  useEffect(() => {
+    load(false);
+    const t = setInterval(() => { const m = new Date(Date.now() + 19800000); const mm = m.getUTCHours() * 60 + m.getUTCMinutes(); if (mm >= 570 && mm < 700) load(false); }, 60e3);
+    return () => clearInterval(t);
+  }, [at930?.session]);
+  return (
+    <>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', marginTop: 8 }}>
+        <Text style={[styles.h2, { flex: 1 }]}>Intraday buys (chosen at 9:30)</Text>
+        {R?.state === 'ready' && <Pressable onPress={() => load(true)}><Text style={{ color: C.blue, fontSize: 12, marginBottom: 4 }}>{busy ? 'Checking…' : 'Re-check'}</Text></Pressable>}
+      </View>
+      <Text style={styles.small}>Buy only above the 9:15–9:30 high, before 11:30. Target 1 +0.75%, stop −1.25%. On the locked last 6 months, 57% of these picks reached Target 1.</Text>
+      {!R || busy && !R.picks?.length ? <Text style={[styles.muted, { marginTop: 6 }]}>Checking…</Text>
+        : R.picks?.length ? R.picks.map((p, i) => <PickCard key={p.sym} index={i} p={p} run={run} />)
+        : <Text style={[styles.muted, { marginTop: 6 }]}>{R.note || (R.state === 'ready' ? `No stock cleared the model's bar at 9:30 today (${R.checked} checked). No trade is a valid result.` : '')}</Text>}
+    </>
+  );
+}
 
 export const scanLine = (D) => {
   if (!D) return '';
@@ -101,23 +125,13 @@ export function HomeScreen() {
 
         {D && (
           <>
+            <Picks930 at930={D.intraday.at930} run={run} />
             <View style={{ flexDirection: 'row', alignItems: 'flex-end', marginTop: 8 }}>
-              <Text style={[styles.h2, { flex: 1 }]}>Best intraday buys today</Text>
-              <Pressable onPress={() => goTab('setups')}><Text style={{ color: C.blue, fontSize: 12, marginBottom: 4 }}>By price range →</Text></Pressable>
-            </View>
-            <Text style={styles.small}>Overall best across every price range · tap to open · long-press for reasons</Text>
-            {D.intraday.longs.length ? D.intraday.longs.slice(0, 6).map((p, i) => <PickCard key={p.sym} index={i} p={p} run={run} />) : <Text style={[styles.muted, { marginTop: 6 }]}>{D.strict?.intradayBuys === false ? 'Intraday buys are paused for now: in testing on the last 6 months they lost money, even with the strictest checks. They come back only when the test shows an edge.' : `No buy setup passes every filter today${M?.regime <= 0 ? ' (Nifty is not in an uptrend, so intraday buys are skipped)' : ''}.`}</Text>}
-            <View style={{ flexDirection: 'row', alignItems: 'flex-end', marginTop: 8 }}>
-              <Text style={[styles.h2, { flex: 1 }]}>Best intraday sells (short)</Text>
-              <Pressable onPress={() => goTab('setups')}><Text style={{ color: C.blue, fontSize: 12, marginBottom: 4 }}>By price range →</Text></Pressable>
-            </View>
-            <Text style={styles.small}>Intraday shorts must be squared off the same day.</Text>
-            {D.intraday.shorts?.length ? D.intraday.shorts.slice(0, 4).map((p, i) => <PickCard key={p.sym} index={i} p={p} run={run} />) : <Text style={[styles.muted, { marginTop: 6 }]}>No sell setup passes every filter today.</Text>}
-            <View style={{ flexDirection: 'row', alignItems: 'flex-end', marginTop: 8 }}>
-              <Text style={[styles.h2, { flex: 1 }]}>Top swing setups</Text>
+              <Text style={[styles.h2, { flex: 1 }]}>Swing picks: aim +5% in 3 weeks</Text>
               <Pressable onPress={() => goTab('setups')}><Text style={{ color: C.blue, fontSize: 12, marginBottom: 4 }}>See all →</Text></Pressable>
             </View>
-            {D.swing.length ? D.swing.slice(0, 3).map((p, i) => <PickCard key={p.sym} index={i} p={p} run={run} swing />) : <Text style={styles.muted}>No swing setups pass the filters today.</Text>}
+            {D.swing.length ? D.swing.slice(0, 3).map((p, i) => <PickCard key={p.sym} index={i} p={p} run={run} swing />) : <Text style={styles.muted}>No stock clears the model's bar today. That's on purpose: only the strongest chances are shown.</Text>}
+            <Text style={[styles.small, { marginTop: 4 }]}>Buy at the next open. Target 1 +5%, stop −8%, exit after 15 trading days. On the locked last 6 months, 53% of these picks reached Target 1.</Text>
           </>
         )}
 
