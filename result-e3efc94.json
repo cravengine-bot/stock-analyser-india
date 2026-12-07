@@ -1,0 +1,696 @@
+{
+  "stocks": 97,
+  "errors": [],
+  "short": [
+    "TMPV:275",
+    "LTIM:0"
+  ],
+  "from": "2024-04-15",
+  "mid": "2025-05-13",
+  "lockedFrom": "2026-06-05",
+  "to": "2026-12-07",
+  "meta": {
+    "BUY": {
+      "chosenKeep": 0.4,
+      "thrOlderModel": 0.171,
+      "all": {
+        "devOlder": {
+          "trades": 1172,
+          "WIN": 16.4,
+          "avgR": 0.058,
+          "pf": 1.16
+        },
+        "devNewer": {
+          "trades": 3437,
+          "WIN": 15.4,
+          "avgR": -0.014,
+          "pf": 0.96
+        },
+        "locked": {
+          "trades": 1648,
+          "WIN": 16.3,
+          "avgR": -0.019,
+          "pf": 0.95
+        }
+      },
+      "filtered": {
+        "devOlder": {
+          "trades": 519,
+          "WIN": 23.3,
+          "avgR": 0.198,
+          "pf": 1.61
+        },
+        "devNewer": {
+          "trades": 1374,
+          "WIN": 17.5,
+          "avgR": -0.004,
+          "pf": 0.99
+        },
+        "locked": {
+          "trades": 636,
+          "WIN": 18.2,
+          "avgR": -0.032,
+          "pf": 0.93
+        }
+      },
+      "filteredNear": {
+        "devOlder": {
+          "trades": 519,
+          "WIN": 44.5,
+          "avgR": 0.205,
+          "pf": 1.65
+        },
+        "devNewer": {
+          "trades": 1374,
+          "WIN": 34.3,
+          "avgR": 0.008,
+          "pf": 1.02
+        },
+        "locked": {
+          "trades": 636,
+          "WIN": 31,
+          "avgR": -0.049,
+          "pf": 0.88
+        }
+      },
+      "deciles": [
+        {
+          "trades": 329,
+          "WIN": 17.6,
+          "avgR": -0.08,
+          "pf": 0.83
+        },
+        {
+          "trades": 330,
+          "WIN": 19.4,
+          "avgR": 0.039,
+          "pf": 1.1
+        },
+        {
+          "trades": 329,
+          "WIN": 16.4,
+          "avgR": 0.055,
+          "pf": 1.15
+        },
+        {
+          "trades": 330,
+          "WIN": 14.5,
+          "avgR": -0.043,
+          "pf": 0.9
+        },
+        {
+          "trades": 330,
+          "WIN": 13.6,
+          "avgR": -0.069,
+          "pf": 0.83
+        }
+      ],
+      "model": {
+        "names": [
+          "atrPct",
+          "c:20-day VWAP",
+          "c:ADX direction",
+          "c:Anchored VWAP (from last swing low)",
+          "c:Close vs CPR",
+          "c:Closing strength",
+          "c:Daily trend (EMA 21/50)",
+          "c:Divergence",
+          "c:MACD momentum",
+          "c:Market structure",
+          "c:RSI (14)",
+          "c:Relative strength vs Nifty (1M)",
+          "c:Squeeze momentum",
+          "c:Supertrend",
+          "c:Volume confirmation",
+          "c:Volume profile",
+          "d1",
+          "ema21",
+          "ema9",
+          "entryGap",
+          "narrowCpr",
+          "niftyUp",
+          "quality",
+          "rangePos",
+          "riskAtr",
+          "rsi",
+          "t1R",
+          "vix",
+          "volRatio"
+        ],
+        "mean": [
+          2.3934,
+          0.9935,
+          0.6273,
+          0.9735,
+          0.5754,
+          0.4747,
+          0.7711,
+          -0.0625,
+          0.5266,
+          0.6102,
+          0.8215,
+          0.7199,
+          0.1013,
+          0.9249,
+          0.2332,
+          0.7866,
+          0.4477,
+          1.6797,
+          0.9915,
+          0.0781,
+          0.4795,
+          1,
+          0.7544,
+          0.6702,
+          0.4841,
+          0.6439,
+          1.5019,
+          0.6845,
+          1.0704
+        ],
+        "std": [
+          0.6403,
+          0.1139,
+          0.4915,
+          0.2286,
+          0.8164,
+          0.5573,
+          0.4201,
+          0.4233,
+          0.5486,
+          0.6796,
+          0.4094,
+          0.5063,
+          0.3018,
+          0.3801,
+          0.434,
+          0.3287,
+          0.5371,
+          0.7854,
+          0.583,
+          0.0627,
+          0.4996,
+          1,
+          0.0832,
+          0.197,
+          0.0568,
+          0.0639,
+          0.0288,
+          0.1374,
+          0.7318
+        ],
+        "w": [
+          0.1051,
+          -0.0258,
+          -0.0183,
+          -0.0164,
+          0.0822,
+          0.0266,
+          -0.078,
+          -0.0507,
+          0.06,
+          -0.148,
+          -0.0492,
+          0.0194,
+          -0.0476,
+          -0.0239,
+          -0.0562,
+          -0.0046,
+          -0.0136,
+          -0.0193,
+          -0.0287,
+          0.0409,
+          0.0688,
+          0,
+          0.1066,
+          -0.0616,
+          -0.2343,
+          0.1185,
+          -0.0086,
+          -0.1085,
+          0.1336
+        ],
+        "b": -1.7269,
+        "threshold": 0.1671,
+        "keep": 0.4
+      }
+    },
+    "SELL": {
+      "chosenKeep": 0.4,
+      "thrOlderModel": 0.2365,
+      "all": {
+        "devOlder": {
+          "trades": 6303,
+          "WIN": 19.1,
+          "avgR": 0.139,
+          "pf": 1.42
+        },
+        "devNewer": {
+          "trades": 6196,
+          "WIN": 17.7,
+          "avgR": 0.084,
+          "pf": 1.24
+        },
+        "locked": {
+          "trades": 3350,
+          "WIN": 15.7,
+          "avgR": 0.039,
+          "pf": 1.1
+        }
+      },
+      "filtered": {
+        "devOlder": {
+          "trades": 1797,
+          "WIN": 27.3,
+          "avgR": 0.232,
+          "pf": 1.7
+        },
+        "devNewer": {
+          "trades": 2478,
+          "WIN": 23.4,
+          "avgR": 0.127,
+          "pf": 1.33
+        },
+        "locked": {
+          "trades": 1321,
+          "WIN": 20.7,
+          "avgR": 0.054,
+          "pf": 1.13
+        }
+      },
+      "filteredNear": {
+        "devOlder": {
+          "trades": 1797,
+          "WIN": 43.1,
+          "avgR": 0.179,
+          "pf": 1.55
+        },
+        "devNewer": {
+          "trades": 2478,
+          "WIN": 41.3,
+          "avgR": 0.111,
+          "pf": 1.3
+        },
+        "locked": {
+          "trades": 1321,
+          "WIN": 36.6,
+          "avgR": 0.044,
+          "pf": 1.11
+        }
+      },
+      "deciles": [
+        {
+          "trades": 670,
+          "WIN": 22.4,
+          "avgR": 0.068,
+          "pf": 1.17
+        },
+        {
+          "trades": 670,
+          "WIN": 19,
+          "avgR": 0.032,
+          "pf": 1.08
+        },
+        {
+          "trades": 670,
+          "WIN": 15.1,
+          "avgR": 0.051,
+          "pf": 1.14
+        },
+        {
+          "trades": 670,
+          "WIN": 13.9,
+          "avgR": 0.03,
+          "pf": 1.08
+        },
+        {
+          "trades": 670,
+          "WIN": 8.1,
+          "avgR": 0.012,
+          "pf": 1.03
+        }
+      ],
+      "model": {
+        "names": [
+          "atrPct",
+          "c:20-day VWAP",
+          "c:ADX direction",
+          "c:Close vs CPR",
+          "c:Closing strength",
+          "c:Daily trend (EMA 21/50)",
+          "c:Heikin-Ashi",
+          "c:MACD momentum",
+          "c:RSI (14)",
+          "c:Supertrend",
+          "c:Volume confirmation",
+          "d1",
+          "ema21",
+          "ema9",
+          "entryGap",
+          "narrowCpr",
+          "niftyUp",
+          "quality",
+          "rangePos",
+          "riskAtr",
+          "rsi",
+          "t1R",
+          "vix",
+          "volRatio"
+        ],
+        "mean": [
+          2.7381,
+          -0.9528,
+          -0.6201,
+          -0.5608,
+          -0.4579,
+          -0.7361,
+          -0.6015,
+          -0.4495,
+          -0.7381,
+          -0.7366,
+          -0.1538,
+          -0.3494,
+          -1.3695,
+          -0.7964,
+          0.0774,
+          0.3927,
+          0.2529,
+          0.7651,
+          0.3334,
+          0.4805,
+          0.3799,
+          1.5012,
+          0.7224,
+          1.0332
+        ],
+        "std": [
+          1.0934,
+          0.3036,
+          0.5008,
+          0.8265,
+          0.6309,
+          0.4433,
+          0.6461,
+          0.5997,
+          0.4625,
+          0.6763,
+          0.4283,
+          0.5817,
+          0.8708,
+          0.608,
+          0.0602,
+          0.4883,
+          0.4347,
+          0.1307,
+          0.2185,
+          0.0602,
+          0.0734,
+          0.0242,
+          0.1563,
+          0.6822
+        ],
+        "w": [
+          -0.1675,
+          -0.0348,
+          -0.0716,
+          0.0113,
+          0.0103,
+          -0.0086,
+          -0.0847,
+          -0.0169,
+          -0.0231,
+          -0.0089,
+          0.0409,
+          -0.0202,
+          0.0759,
+          0.0206,
+          0.1871,
+          0.021,
+          -0.1801,
+          0.0087,
+          -0.0738,
+          -0.3694,
+          0.0672,
+          -0.0001,
+          -0.032,
+          0.0866
+        ],
+        "b": -1.5819,
+        "threshold": 0.2009,
+        "keep": 0.4
+      }
+    }
+  },
+  "buyRules": {
+    "current": {
+      "devOlder": {
+        "trades": 1172,
+        "WIN": 16.4,
+        "avgR": 0.058,
+        "pf": 1.16
+      },
+      "devNewer": {
+        "trades": 3437,
+        "WIN": 15.4,
+        "avgR": -0.014,
+        "pf": 0.96
+      },
+      "locked": {
+        "trades": 1648,
+        "WIN": 16.3,
+        "avgR": -0.019,
+        "pf": 0.95
+      }
+    },
+    "q75": {
+      "devOlder": {
+        "trades": 581,
+        "WIN": 19.1,
+        "avgR": 0.109,
+        "pf": 1.31
+      },
+      "devNewer": {
+        "trades": 1650,
+        "WIN": 16.7,
+        "avgR": 0.007,
+        "pf": 1.02
+      },
+      "locked": {
+        "trades": 816,
+        "WIN": 17.3,
+        "avgR": -0.023,
+        "pf": 0.94
+      }
+    },
+    "q80": {
+      "devOlder": {
+        "trades": 322,
+        "WIN": 19.3,
+        "avgR": 0.109,
+        "pf": 1.31
+      },
+      "devNewer": {
+        "trades": 891,
+        "WIN": 16.7,
+        "avgR": 0.001,
+        "pf": 1
+      },
+      "locked": {
+        "trades": 480,
+        "WIN": 18.3,
+        "avgR": 0.001,
+        "pf": 1
+      }
+    },
+    "filter": {
+      "devOlder": {
+        "trades": 519,
+        "WIN": 23.3,
+        "avgR": 0.198,
+        "pf": 1.61
+      },
+      "devNewer": {
+        "trades": 1374,
+        "WIN": 17.5,
+        "avgR": -0.004,
+        "pf": 0.99
+      },
+      "locked": {
+        "trades": 636,
+        "WIN": 18.2,
+        "avgR": -0.032,
+        "pf": 0.93
+      }
+    },
+    "q75filter": {
+      "devOlder": {
+        "trades": 318,
+        "WIN": 23,
+        "avgR": 0.193,
+        "pf": 1.61
+      },
+      "devNewer": {
+        "trades": 864,
+        "WIN": 18.1,
+        "avgR": 0.014,
+        "pf": 1.03
+      },
+      "locked": {
+        "trades": 369,
+        "WIN": 19.8,
+        "avgR": 0.002,
+        "pf": 1
+      }
+    }
+  },
+  "swing": {
+    "pullback": {
+      "devOlder": {
+        "trades": 586,
+        "WIN": 11.3,
+        "avgR": 0.053,
+        "pf": 1.12
+      },
+      "devNewer": {
+        "trades": 774,
+        "WIN": 13.3,
+        "avgR": 0.045,
+        "pf": 1.1
+      },
+      "locked": {
+        "trades": 302,
+        "WIN": 10.3,
+        "avgR": 0.042,
+        "pf": 1.1
+      },
+      "fillRate": 37.3,
+      "signals": 4461
+    },
+    "close": {
+      "devOlder": {
+        "trades": 681,
+        "WIN": 9.8,
+        "avgR": -0.03,
+        "pf": 0.93
+      },
+      "devNewer": {
+        "trades": 933,
+        "WIN": 10.9,
+        "avgR": -0.02,
+        "pf": 0.96
+      },
+      "locked": {
+        "trades": 368,
+        "WIN": 9.5,
+        "avgR": 0.001,
+        "pf": 1
+      },
+      "fillRate": 93.5,
+      "signals": 2120
+    },
+    "shallow": {
+      "devOlder": {
+        "trades": 652,
+        "WIN": 11.2,
+        "avgR": 0.032,
+        "pf": 1.07
+      },
+      "devNewer": {
+        "trades": 883,
+        "WIN": 12.8,
+        "avgR": 0.032,
+        "pf": 1.07
+      },
+      "locked": {
+        "trades": 341,
+        "WIN": 10,
+        "avgR": 0.044,
+        "pf": 1.11
+      },
+      "fillRate": 75.5,
+      "signals": 2484
+    }
+  },
+  "fiveMin": {
+    "from": "2026-06-01",
+    "trades": 1797,
+    "note": [],
+    "dailyView": {
+      "buys": {
+        "trades": 558,
+        "WIN": 15.2,
+        "avgR": -0.001,
+        "pf": 1
+      },
+      "sells": {
+        "trades": 1239,
+        "WIN": 18.6,
+        "avgR": 0.089,
+        "pf": 1.25
+      }
+    },
+    "m5": {
+      "buys": {
+        "trades": 558,
+        "WIN": 3,
+        "avgR": -0.047,
+        "pf": 0.72
+      },
+      "sells": {
+        "trades": 1239,
+        "WIN": 5.3,
+        "avgR": 0.008,
+        "pf": 1.05
+      },
+      "reasons": {
+        "nofill": 381,
+        "unconfirmed": 598,
+        "close": 462,
+        "SL": 273,
+        "T1": 83
+      }
+    },
+    "m5near": {
+      "buys": {
+        "trades": 558,
+        "WIN": 6.8,
+        "avgR": -0.052,
+        "pf": 0.69
+      },
+      "sells": {
+        "trades": 1239,
+        "WIN": 11.1,
+        "avgR": 0.002,
+        "pf": 1.01
+      }
+    },
+    "m5filtered": {
+      "buys": {
+        "trades": 210,
+        "WIN": 2.4,
+        "avgR": -0.126,
+        "pf": 0.5
+      },
+      "sells": {
+        "trades": 573,
+        "WIN": 7.3,
+        "avgR": 0.023,
+        "pf": 1.13
+      }
+    },
+    "m5filteredNear": {
+      "buys": {
+        "trades": 210,
+        "WIN": 6.2,
+        "avgR": -0.121,
+        "pf": 0.51
+      },
+      "sells": {
+        "trades": 573,
+        "WIN": 14.8,
+        "avgR": 0.022,
+        "pf": 1.12
+      }
+    }
+  }
+}
