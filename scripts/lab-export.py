@@ -23,7 +23,7 @@ def compact(m, names):
                 leaves.append(round(n['leaf_value'], 6)); return ~(len(leaves) - 1)
             k = len(nodes); nodes.append(None)
             L = walk(n['left_child']); R = walk(n['right_child'])
-            nodes[k] = [n['split_feature'], round(float(n['threshold']), 6), L, R, 1 if n['default_left'] else 0, MT.get(n['missing_type'], 0)]
+            nodes[k] = [n['split_feature'], float('%.9g' % float(n['threshold'])), L, R, 1 if n['default_left'] else 0, MT.get(n['missing_type'], 0)]
             return k
         root = walk(t['tree_structure'])
         if root < 0: nodes = []; leaves = leaves  # single-leaf tree
