@@ -1,6 +1,9 @@
 name: Wide lab (Nifty 500)
 on:
   workflow_dispatch:
+  push:
+    branches: [wide-lab]
+    paths: ['scripts/lab-wide.py', '.github/workflows/lab-wide.yml']
 permissions:
   contents: write
 jobs:
