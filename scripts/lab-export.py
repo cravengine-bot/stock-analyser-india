@@ -30,18 +30,27 @@ def compact(m, names):
         trees.append({'nodes': nodes, 'leaves': leaves} if root >= 0 else {'nodes': [], 'leaves': leaves, 'single': True})
     return {'features': names, 'trees': trees}
 
-def build(path, pick_row, ci, keep, label):
+MIN_TO = 10  # ₹ crore average daily turnover (same as the app's liquidity bar)
+
+def build(path, pick_row, ci, keep, label, scan_n100):
     rows = [json.loads(l) for l in open(path)]
-    rows = [r for r in rows if pick_row(r) and r['out'].get(label['entry']) and r['out'][label['entry']][ci][0] != -9]
+    rows = [r for r in rows if pick_row(r) and (r.get('to') or 0) >= MIN_TO and r['out'].get(label['entry']) and r['out'][label['entry']][ci][0] != -9]
     names = sorted(set(k for r in rows for k in r['f'].keys()))
     X = pd.DataFrame([[r['f'].get(n) for n in names] for r in rows], columns=[f'f{k}' for k in range(len(names))]).astype(float)
     y = np.array([1 if r['out'][label['entry']][ci][0] == 1 else 0 for r in rows])
     m = lgb.train(PARAMS, lgb.Dataset(X, y), ROUNDS)
     p = m.predict(X)
-    dates = np.array([r['d'] for r in rows]); recent = dates >= sorted(set(dates))[-252]
-    thr = float(np.quantile(p[recent], 1 - keep))
+    # Cut-off from OUT-OF-SAMPLE scores (fix, 10 Dec 2026): a model scores the days it learned far too high,
+    # so a cut-off taken from those scores is never reached on live days. Train on everything before the last
+    # 252 sessions, score those sessions, and take the cut-off there.
+    dates = np.array([r['d'] for r in rows]); cut = sorted(set(dates))[-252]; recent = dates >= cut
+    m_old = lgb.train(PARAMS, lgb.Dataset(X[~recent], y[~recent]), ROUNDS)
+    scan = recent & (np.array([r.get('n1', 1) == 1 for r in rows]) if scan_n100 else True)
+    po = m_old.predict(X[scan])
+    thr = float(np.quantile(po, 1 - keep))
+    print(label, 'in-sample cut-off would be', round(float(np.quantile(p[scan], 1 - keep)), 4), 'out-of-sample', round(thr, 4), flush=True)
     model = compact(m, names)
-    model.update({**label, 'threshold': round(thr, 5), 'keep': keep, 'trainedRows': len(rows), 'trainedTo': max(dates), 'source': 'lab-e4144c7',
+    model.update({**label, 'threshold': round(thr, 5), 'keep': keep, 'trainedRows': len(rows), 'trainedTo': max(dates), 'source': 'wide-lab', 'scan': 'n100' if scan_n100 else 'n500', 'minTurnoverCr': MIN_TO,
                   'samples': [{'f': rows[k]['f'], 'p': round(float(p[k]), 6)} for k in np.random.RandomState(1).choice(len(rows), 8, replace=False)]})
     # raw-tree check of the single-leaf convention
     print(label, 'rows', len(rows), 'base hit', round(100 * y.mean(), 1), 'thr', thr, 'trees', len(model['trees']), flush=True)
@@ -52,7 +61,8 @@ sT, sS = meta['S_TARGETS'], meta['S_STOPS']
 ci_i = [(T, S) for T in iT for S in iS].index((0.75, 1.25))
 ci_s = [(T, S) for T in sT for S in sS].index((5, 8))
 out = {
-    'intraday': build('lab-intraday.jsonl', lambda r: r['side'] == 'BUY', ci_i, 0.02, {'entry': 'orb', 'side': 'BUY', 'targetPct': 0.75, 'stopPct': 1.25}),
-    'swing': build('lab-swing.jsonl', lambda r: True, ci_s, 0.01, {'entry': 'nextOpen', 'side': 'BUY', 'targetPct': 5, 'stopPct': 8}),
+    # wide lab (wide-6b…): train on all liquid Nifty 500 stocks; intraday scans Nifty 100 at 9:30 (top 2%), swing scans Nifty 500 (top 1%)
+    'intraday': build('lab-intraday.jsonl', lambda r: r['side'] == 'BUY', ci_i, 0.02, {'entry': 'orb', 'side': 'BUY', 'targetPct': 0.75, 'stopPct': 1.25}, True),
+    'swing': build('lab-swing.jsonl', lambda r: True, ci_s, 0.01, {'entry': 'nextOpen', 'side': 'BUY', 'targetPct': 5, 'stopPct': 8}, False),
 }
 json.dump(out, open('ab-result.json', 'w'), separators=(',', ':'))

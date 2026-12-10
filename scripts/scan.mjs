@@ -581,25 +581,29 @@ async function bigMovePicks(results, ctx, session) {
   try { vixByDate = Object.fromEntries((await nseIndexHistory('India VIX', 1)).map((b) => [b.date, b.c])); } catch (e) { log('! VIX history', e.message); }
   const M = marketCtx(ctx.nifty, vixByDate);
   const uni = results.filter((r) => NIFTY100.stocks[r.sym] && r.bars.length > 260);
-  // ---- swing: model probability for every Nifty 100 stock; top 3 above the cut-off, liquid, at most one per sector
+  // ---- swing: model probability for every liquid Nifty 500 stock; top 3 above the cut-off, at most one per sector
   const S = BIGM.swing, sc = [];
-  for (const r of uni) { try { sc.push({ r, p: predictTrees(S, swingFeatures(r.bars, r.I, r.i, M, r.sctx)) }); } catch (e) { if (errCount++ < 10) log('! swing model', r.sym, e.message); } }
+  for (const r of results.filter((x) => x.bars.length > 260 && x.turnoverCr >= STRICT.minTurnoverCr)) { try { sc.push({ r, p: predictTrees(S, swingFeatures(r.bars, r.I, r.i, M, r.sctx)) }); } catch (e) { if (errCount++ < 10) log('! swing model', r.sym, e.message); } }
   sc.sort((a, b) => b.p - a.p);
   log(`Big-move swing: top chances ${sc.slice(0, 5).map((x) => `${x.r.sym} ${Math.round(100 * x.p)}%`).join(', ')} (cut-off ${Math.round(100 * S.threshold)}%)`);
   const seen = new Set(), swing = [];
-  for (const { r, p } of sc) {
-    if (p < S.threshold || swing.length >= BIG.swing.topN) break;
-    if (r.turnoverCr < STRICT.minTurnoverCr || seen.has(r.sector) || r.corpAction) continue;
+  // strong = clears the model's bar; when none does, the single best stock of the day (owner, 10 Dec 2026: a plan every day)
+  const okS = sc.filter(({ r }) => r.turnoverCr >= STRICT.minTurnoverCr && !r.corpAction);
+  const chosenS = okS.filter((x) => x.p >= S.threshold).map((x) => ({ ...x, tier: 'strong' }));
+  if (!chosenS.length && okS.length) chosenS.push({ ...okS[0], tier: 'best' });
+  for (const { r, p, tier } of chosenS) {
+    if (swing.length >= BIG.swing.topN) break;
+    if (seen.has(r.sector)) continue;
     seen.add(r.sector);
     const c = r2(r.price), t1 = r2(c * (1 + BIG.swing.targetPct / 100)), stop = r2(c * (1 - BIG.swing.stopPct / 100));
     swing.push({
-      sym: r.sym, ysym: r.ysym, name: NAMES[r.sym] || r.sym, sector: r.sector, price: c, group: groupOf(c), side: 'BUY', style: 'nextOpen', model: 'big-swing',
+      sym: r.sym, ysym: r.ysym, name: NAMES[r.sym] || r.sym, sector: r.sector, price: c, group: groupOf(c), side: 'BUY', style: 'nextOpen', model: 'big-swing', tier,
       chance: r2(100 * p), quality: r2(100 * p), pickScore: r2(100 * p), entry: c, entryZone: [r2(c * 0.99), r2(c * 1.01)], stop, targets: [t1, r2(c * 1.08)], rr: r2(BIG.swing.targetPct / BIG.swing.stopPct),
       headline: `Buy at the next open, aim for +${BIG.swing.targetPct}% within 3 weeks`,
       note: `Buy at the market open (around ₹${c}). Sell at Target 1 ₹${t1} (+${BIG.swing.targetPct}%). Exit if the price falls to ₹${stop} (−${BIG.swing.stopPct}%), or after 15 trading days. Levels move with your actual buy price.`,
       horizon: 'Hold up to 15 trading days (about 3 weeks).',
-      why: [`Model: ${Math.round(100 * p)}% chance of reaching +${BIG.swing.targetPct}% before −${BIG.swing.stopPct}% (cut-off ${Math.round(100 * S.threshold)}%)`, 'On the locked last 6 months, 53% of these picks reached Target 1', `Trend: ${r2(100 * (r.price / r.bars[Math.max(0, r.i - 20)].c - 1))}% in a month`],
-      backtest: { trades: 30, t1HitRate: 53.3, note: 'Locked 6-month test of the model' },
+      why: [`Model: ${Math.round(100 * p)}% chance of reaching +${BIG.swing.targetPct}% before −${BIG.swing.stopPct}% (cut-off ${Math.round(100 * S.threshold)}%)`, tier === 'best' ? `Best of today: no stock cleared the strong bar, so this is the highest chance of ${okS.length} liquid stocks. In the last 30 sessions' replay, 8 of 10 finished best-of-day picks reached +5%` : `Strong pick: in tests on unseen data ${BIG.swing.hit} of these reached Target 1`, `Trend: ${r2(100 * (r.price / r.bars[Math.max(0, r.i - 20)].c - 1))}% in a month`],
+      backtest: { t1HitRate: BIG.swing.hitLow, note: `Model test on unseen data: ${BIG.swing.hit} reached Target 1` },
     });
   }
   // ---- intraday: night clues for every Nifty 100 stock, finished on the phone at 9:30 with the 9:15–9:30 candle
@@ -626,10 +630,12 @@ async function bigMovePicks(results, ctx, session) {
   // previous session's picks and outcomes (same rules as the lab: break of the 9:15–9:30 high, 9:30–11:30)
   let prev930 = null;
   if (prevPicks.length) {
-    const chosen = prevPicks.filter((x) => x.p >= I9.threshold && x.r.turnoverCr >= STRICT.minTurnoverCr).sort((a, b) => b.p - a.p).slice(0, BIG.intraday.topN);
-    const picks = chosen.map(({ r, p, day, f15 }) => {
+    const liquid = prevPicks.filter((x) => x.r.turnoverCr >= STRICT.minTurnoverCr).sort((a, b) => b.p - a.p);
+    let chosen = liquid.filter((x) => x.p >= I9.threshold).slice(0, BIG.intraday.topN).map((x) => ({ ...x, tier: 'strong' }));
+    if (!chosen.length && liquid.length) chosen = [{ ...liquid[0], tier: 'best' }]; // best of the day when none clears the bar
+    const picks = chosen.map(({ r, p, day, f15, tier }) => {
       const h15 = Math.max(...f15.map((b) => b.h)), entry = r2(h15), t1 = r2(h15 * (1 + BIG.intraday.targetPct / 100)), stop = r2(h15 * (1 - BIG.intraday.stopPct / 100));
-      const pick = { sym: r.sym, ysym: r.ysym, price: r2(r.bars[r.i - 1]?.c), sector: r.sector, side: 'BUY', style: 'orb930', entry, stop, targets: [t1], chance: r2(100 * p), btT1: 57 };
+      const pick = { sym: r.sym, ysym: r.ysym, price: r2(r.bars[r.i - 1]?.c), sector: r.sector, side: 'BUY', style: 'orb930', tier, entry, stop, targets: [t1], chance: r2(100 * p), btT1: tier === 'best' ? BIG.intraday.bestHitLow : BIG.intraday.hitLow };
       const k = day.findIndex((b) => b.m >= BIG.intraday.from && b.m < BIG.intraday.until && b.h > h15);
       const hh = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
       if (k < 0) pick.outcome = { result: 'Not filled', r: 0, window: true, method: '5m' };
@@ -822,7 +828,7 @@ async function main() {
   history.days.push({
     session, generatedAt: new Date().toISOString(),
     intraday: [...longs.slice(0, 6), ...shorts.slice(0, 4)].map((p) => ({ sym: p.sym, ysym: p.ysym, price: p.price, sector: p.sector, side: p.side, style: p.style, chaseMax: p.chaseMax, targetR: p.targetR, entry: p.entry, stop: p.stop, targets: p.targets, quality: p.quality, baseScore: p.baseScore, btT1: p.sideBacktest?.t1Rate, shadow: p.shadow })),
-    swing: swingPicks.slice(0, 6).map((p) => ({ sym: p.sym, ysym: p.ysym, price: p.price, sector: p.sector, side: p.side, style: p.style, headline: p.headline, entry: p.entry, stop: p.stop, targets: p.targets, quality: p.quality, chance: p.chance, btT1: p.backtest?.t1HitRate })),
+    swing: swingPicks.slice(0, 6).map((p) => ({ sym: p.sym, ysym: p.ysym, price: p.price, sector: p.sector, side: p.side, style: p.style, tier: p.tier, headline: p.headline, entry: p.entry, stop: p.stop, targets: p.targets, quality: p.quality, chance: p.chance, btT1: p.backtest?.t1HitRate })),
   });
   // every pick is kept permanently (all-time track record)
 
@@ -853,8 +859,8 @@ async function main() {
     drift: driftCheck(history.days.filter((d) => d.session < session)),
     experiments: experimentStats(history.days.filter((d) => d.session < session)),
     strict: STRICT,
-    big: { swing: { ...BIG.swing, lockedHit: 53.3, lockedPicks: 30 }, intraday: { ...BIG.intraday, lockedHit: 57.0, lockedPicks: 86 }, source: BIGM.swing.source },
-    method: 'Swing picks come from a model trained on 5 years of NSE history: buy at the next open, Target 1 +5%, stop −8%, hold up to 15 sessions (53% reached Target 1 on the locked last 6 months). Intraday buys are chosen at 9:30 AM on your phone from the 9:15–9:30 candle: buy above that candle\'s high before 11:30, Target 1 +0.75%, stop −1.25% (57% reached Target 1 on the locked 6 months). Older rules:  a strict bar reach this list. Intraday buys need setup quality 80+ (the only buy version that did not lose money on the last 6 months of NSE history). Intraday sells must also pass the Target-1 filter (a model trained on past trades). Then: setup quality 70+, at least 15 backtested trades with positive average R, profit factor 1.3+, Target 1 reached first in at least 30% of past trades, ₹10 crore+ daily turnover; at most one pick per sector, 3 buys, 2 sells and 3 swing picks a day. Some days show none. Ranking: technical setup quality 36%, backtested edge 15%, news & catalysts 14%, live pre-market global cue 12% (on your phone), sector strength 9%, market trend 6%, F&O & delivery 5%, volume 3%. Swing: technical + sentiment quality 55% (includes delivery trend, F&O build-up, bulk deals), backtested edge 15%, news 15%, sector 10%, market trend 5%.',
+    big: { swing: BIG.swing, intraday: BIG.intraday, source: BIGM.swing.source },
+    method: `Swing picks come from a model trained on 5 years of history of every liquid Nifty 500 stock and scan all of them each night: buy at the next open, Target 1 +5%, stop −8%, hold up to 15 sessions (${BIG.swing.hit} reached Target 1 on unseen test data). Intraday buys are chosen at 9:30 AM on your phone from the 9:15–9:30 candle: buy above that candle's high before 11:30, Target 1 +0.75%, stop −1.25% (${BIG.intraday.hit} for strong picks; when none is strong, the single best stock is shown, ${BIG.intraday.bestHit}).` + ' Older rules:  a strict bar reach this list. Intraday buys need setup quality 80+ (the only buy version that did not lose money on the last 6 months of NSE history). Intraday sells must also pass the Target-1 filter (a model trained on past trades). Then: setup quality 70+, at least 15 backtested trades with positive average R, profit factor 1.3+, Target 1 reached first in at least 30% of past trades, ₹10 crore+ daily turnover; at most one pick per sector, 3 buys, 2 sells and 3 swing picks a day. Some days show none. Ranking: technical setup quality 36%, backtested edge 15%, news & catalysts 14%, live pre-market global cue 12% (on your phone), sector strength 9%, market trend 6%, F&O & delivery 5%, volume 3%. Swing: technical + sentiment quality 55% (includes delivery trend, F&O build-up, bulk deals), backtested edge 15%, news 15%, sector 10%, market trend 5%.',
     excludedForCorporateActions: prelim.filter(({ r }) => r.corpAction).map(({ r }) => ({ sym: r.sym, action: r.corpAction, dates: r.corpActionDates })),
     disclaimer: 'Rules-based technical setups for education and research. Not investment advice. Past results do not guarantee future performance.',
   };

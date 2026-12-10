@@ -6,6 +6,7 @@ import { marketCountdown, marketStatus, upcomingHolidays } from '../engine/holid
 import { upstoxSectors } from '../engine/upstox';
 import { CUE_SYMBOLS } from '../engine/morning';
 import { C, dayName, fmt, inr, signed, tone } from '../theme';
+import { BIG } from '../engine/bigmove';
 import { EmptyState, Shimmer } from '../components/Motion';
 import { Hero } from '../components/Logo';
 import { Card, heat, LiveLabel, PickCard, Row, styles } from './Stock';
@@ -26,7 +27,7 @@ function Picks930({ at930, run }) {
         <Text style={[styles.h2, { flex: 1 }]}>Intraday buys (chosen at 9:30)</Text>
         {R?.state === 'ready' && <Pressable onPress={() => load(true)}><Text style={{ color: C.blue, fontSize: 12, marginBottom: 4 }}>{busy ? 'Checking…' : 'Re-check'}</Text></Pressable>}
       </View>
-      <Text style={styles.small}>Buy only above the 9:15–9:30 high, before 11:30. Target 1 +0.75%, stop −1.25%. On the locked last 6 months, 57% of these picks reached Target 1.</Text>
+      <Text style={styles.small}>Buy only above the 9:15–9:30 high, before 11:30. Target 1 +0.75%, stop −1.25%. Strong picks reached Target 1 {BIG.intraday.hit} of the time in tests. If none is strong, the best stock of the day is shown ({BIG.intraday.bestHit}).</Text>
       {!R || busy && !R.picks?.length ? <Text style={[styles.muted, { marginTop: 6 }]}>Checking…</Text>
         : R.picks?.length ? R.picks.map((p, i) => <PickCard key={p.sym} index={i} p={p} run={run} />)
         : <Text style={[styles.muted, { marginTop: 6 }]}>{R.note || (R.state === 'ready' ? `No stock cleared the model's bar at 9:30 today (${R.checked} checked). No trade is a valid result.` : '')}</Text>}
@@ -130,8 +131,8 @@ export function HomeScreen() {
               <Text style={[styles.h2, { flex: 1 }]}>Swing picks: aim +5% in 3 weeks</Text>
               <Pressable onPress={() => goTab('setups')}><Text style={{ color: C.blue, fontSize: 12, marginBottom: 4 }}>See all →</Text></Pressable>
             </View>
-            {D.swing.length ? D.swing.slice(0, 3).map((p, i) => <PickCard key={p.sym} index={i} p={p} run={run} swing />) : <Text style={styles.muted}>No stock clears the model's bar today. That's on purpose: only the strongest chances are shown.</Text>}
-            <Text style={[styles.small, { marginTop: 4 }]}>Buy at the next open. Target 1 +5%, stop −8%, exit after 15 trading days. On the locked last 6 months, 53% of these picks reached Target 1.</Text>
+            {D.swing.length ? D.swing.slice(0, 3).map((p, i) => <PickCard key={p.sym} index={i} p={p} run={run} swing />) : <Text style={styles.muted}>No stock clears the model's bar today. Swing picks appear on about half of trading days.</Text>}
+            <Text style={[styles.small, { marginTop: 4 }]}>Buy at the next open. Target 1 +5%, stop −8%, exit after 15 trading days. All liquid Nifty 500 stocks are checked each night. STRONG picks clear the model's bar; otherwise the BEST OF TODAY is shown (8 of 10 finished ones reached +5% in the last 30 sessions' replay).</Text>
           </>
         )}
 

@@ -2,7 +2,7 @@ name: Big-movers lab
 on:
   workflow_dispatch:
   push:
-    paths: ['scripts/lab-data.mjs', 'scripts/lab-train.py', 'scripts/lab-export.py']
+    paths: ['scripts/lab-data.mjs', 'scripts/lab-train.py', 'scripts/lab-export.py', 'scripts/lab-replay.mjs']
 permissions:
   contents: write
 jobs:
@@ -22,14 +22,20 @@ jobs:
       - run: node /tmp/lab-data.mjs
         env:
           UPSTOX_TOKEN: ${{ secrets.UPSTOX_TOKEN }}
+          LAB_UNIVERSE: '500'
+          LAB_POOL: '4'
       - run: python scripts/lab-export.py
+      - run: npx --yes esbuild@0.24.0 scripts/lab-replay.mjs --bundle --platform=node --format=esm --outfile=/tmp/lab-replay.mjs --log-level=warning
+      - continue-on-error: true
+        run: node /tmp/lab-replay.mjs ab-result.json && python -c "import json;a=json.load(open('ab-result.json'));a['replay']=json.load(open('replay.json'));json.dump(a,open('ab-result.json','w'),separators=(',',':'))"
+        env:
+          UPSTOX_TOKEN: ${{ secrets.UPSTOX_TOKEN }}
       - name: Save result to ab-results branch
         run: |
           cp ab-result.json /tmp/r.json
-          rm -f lab-*.jsonl lab-meta.json ab-result.json
+          rm -f lab-*.jsonl lab-meta.json ab-result.json replay.json
           git config user.name ab-bot && git config user.email ab-bot@users.noreply.github.com
           git fetch origin ab-results:ab-results 2>/dev/null && git checkout -q ab-results || git checkout -q --orphan ab-results
-          git rm -rq --cached . 2>/dev/null || true
           cp /tmp/r.json "lab-${GITHUB_SHA::7}.json"
           git add -f lab-*.json
           git add lab-*.json && git commit -qm "lab ${GITHUB_SHA::7}" && git push -q origin ab-results

@@ -15,6 +15,7 @@ import { fetchMorningPicks } from '../engine/daily';
 import { applyCues, commoditySnapshot, CUE_SYMBOLS, liveCues } from '../engine/morning';
 import { nseDashboard } from '../engine/nse';
 import { C, dayName, fmt, inr, signed, tone } from '../theme';
+import { BIG } from '../engine/bigmove';
 import { sizePlan } from '../engine/costs';
 import { useStored } from '../store';
 
@@ -78,6 +79,7 @@ export function PickCard({ p, run, swing, index = 0 }) {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
         <Badge text={p.side} color={sideColor(p.side)} />
         {!p.model && <QualityTag q={p.quality} small />}
+        {p.tier && <Badge text={p.tier === 'best' ? 'BEST OF TODAY' : 'STRONG'} color={p.tier === 'best' ? C.amber : C.green} />}
         <Text style={[styles.small, { flex: 1, textAlign: 'right' }]}>{p.chance != null ? `${Math.round(p.chance)}% chance` : `rank ${Math.round(p.pickScore)}`}</Text>
         <Pressable hitSlop={8} onPress={() => shareSetup({ sym: p.sym, name: p.name, plan: p, kind: swing ? 'Swing' : 'Intraday', price: p.price })} style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: C.card2 }}>
           <Text style={{ color: C.blue, fontSize: 12, fontWeight: '700' }}>Share</Text>
@@ -90,7 +92,7 @@ export function PickCard({ p, run, swing, index = 0 }) {
         <Text style={styles.kv}>R:R <Text style={{ color: C.text }}>{fx(p.rr, 1)}</Text></Text>
       </View>
       <Text style={[styles.small, { marginTop: 4 }]} numberOfLines={open ? 6 : 2}>
-        {p.model ? `Model chance ${Math.round(p.chance)}% of Target 1 before the stop · locked 6-month test: ${p.model === 'big-swing' ? 53 : 57}% of picks hit Target 1` : null}
+        {p.model ? `Model chance ${Math.round(p.chance)}% of Target 1 before the stop · ${p.tier === 'best' ? 'best stock of the day (none cleared the strong bar)' : `in tests ${p.model === 'big-swing' ? BIG.swing.hit : BIG.intraday.hit} of these picks hit Target 1`}${p.tier === 'best' && p.model !== 'big-swing' ? ` · in tests ${BIG.intraday.bestHit} of these hit Target 1` : ''}` : null}
         {!p.model && swing ? `Tech ${Math.round(p.tech)} · Sentiment ${Math.round(p.sentiment)} · ` : ''}
         {!p.model && (() => { const b = p.sideBacktest || p.backtest; return b?.trades ? `Backtest${p.sideBacktest ? ` (${p.sideBacktest.side === 'SELL' ? 'sells' : 'buys'})` : ''}: ${Math.round(b.winRate)}% wins, ${b.avgR > 0 ? '+' : ''}${b.avgR}R avg (${b.trades} trades)` : 'Backtest: too few trades'; })()}
         {p.preMarketPct != null ? ` · Live global cue ${signed(p.preMarketPct)}${p.cueAgainst ? ' ⚠ against the trade' : ''}` : ''}

@@ -11,6 +11,7 @@ import { prepareSwingContext } from '../src/engine/strategy.js';
 import { pivots } from '../src/engine/signals4.js';
 import { first15, intraday930, intradayNight, marketCtx, swingFeatures } from '../src/engine/bigmove.js';
 import universe from './nifty100.json' with { type: 'json' };
+import { nifty500 } from './archives.mjs';
 
 const LAB_DAYS = 400, CHUNKS = +(process.env.CHUNKS || 22);
 export const I_TARGETS = [0.75, 1, 1.5, 2, 3], I_STOPS = ['range', 0.75, 1.25];
@@ -114,7 +115,12 @@ function swing(bars, i, entryStyle) {
 // ---------------------------------------------------------------- build
 const IN = fs.createWriteStream('lab-intraday.jsonl'), SW = fs.createWriteStream('lab-swing.jsonl');
 let nI = 0, nS = 0, stocks = 0;
-await pool(Object.keys(universe.stocks), 3, async (sym) => {
+const N100 = new Set(Object.keys(universe.stocks));
+const SYMS = process.env.LAB_UNIVERSE === '500' ? [...new Set([...N100, ...(await nifty500()).map((x) => x.sym)])] : [...N100];
+log('universe', SYMS.length);
+const turnover = (bars, i) => { let s = 0, n = 0; for (let j = Math.max(0, i - 19); j <= i; j++) { s += bars[j].c * bars[j].v; n++; } return Math.round(s / n / 1e5) / 100; };
+await pool(SYMS, +(process.env.LAB_POOL || 3), async (sym) => {
+  const n1 = N100.has(sym) ? 1 : 0;
   const bars = await nseHistory(sym, CHUNKS, { adjust: true });
   if (bars.length < 400) { errors.push(`${sym}: ${bars.length} bars`); return; }
   const I = addIndicators(bars), P = pivots(bars), sctx = prepareSwingContext(bars, nifty);
@@ -123,7 +129,7 @@ await pool(Object.keys(universe.stocks), 3, async (sym) => {
     const f = swingFeatures(bars, I, i, M, sctx);
     const out = {};
     for (const st of ['nextOpen', 'breakout']) { const r = swing(bars, i, st); if (r) out[st] = r; }
-    SW.write(JSON.stringify({ d: bars[i].date, sym, f, out, done: !!out.nextOpen }) + '\n'); nS++;
+    SW.write(JSON.stringify({ d: bars[i].date, sym, n1, to: turnover(bars, i), f, out, done: !!out.nextOpen }) + '\n'); nS++;
   }
   // intraday rows (needs Upstox)
   const key = KEYS[sym];
@@ -141,7 +147,8 @@ await pool(Object.keys(universe.stocks), 3, async (sym) => {
       for (const side of ['BUY', 'SELL']) {
         const out = {};
         for (const st of ['orb', 'open930']) { const r = intraday(day, side, st); if (r) out[st] = r; }
-        IN.write(JSON.stringify({ d, sym, side, f, out }) + '\n'); nI++;
+        if (side === 'SELL' && process.env.LAB_UNIVERSE === '500') continue;
+        IN.write(JSON.stringify({ d, sym, side, n1, to: turnover(bars, i), f, out }) + '\n'); nI++;
       }
     }
   }

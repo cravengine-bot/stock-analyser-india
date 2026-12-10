@@ -1,5 +1,11 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '5.5.0': [
+    'Swing picks now check all liquid Nifty 500 stocks every night (before: 96), and there is a swing plan every day: STRONG when a stock clears the model\'s bar, otherwise the BEST OF TODAY. Replaying the last 30 sessions, 8 of 10 finished best-of-day swing picks reached +5%.',
+    'Fixed: the bar a stock had to clear was set far too high by mistake, which is why 8 and 9 December showed no picks.',
+    'Intraday at 9:30: strong picks are marked STRONG (59–61% reached Target 1 in tests). When no stock is strong, the single best stock of the day is shown as BEST OF TODAY (53–59%), so there is a plan every day.',
+    'Models retrained on about 450 liquid stocks instead of 96.',
+  ],
   '5.4.0': [
     'New swing picks: a model trained on 6 years of NSE data picks up to 3 stocks a day that aim for +5% within 3 weeks (stop -8%). In the last 6 months, which the model never saw, 53% of its picks reached +5%.',
     'New 9:30 intraday buys: at 9:30 AM the app checks the first 15 minutes of trading and picks up to 3 stocks. Buy when the price goes above the 9:15-9:30 high; target +0.75%, stop -1.25%. In the last 6 months 57% reached the target. Needs your Upstox key (More -> Upstox live data).',
