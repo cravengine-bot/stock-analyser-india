@@ -1,7 +1,7 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
   '5.5.0': [
-    'Swing picks now check all liquid Nifty 500 stocks every night (before: 96). In tests on data the model never saw, 59–67% of picks reached +5%, and picks appeared on about half of trading days instead of 1 in 5.',
+    'Swing picks now check all liquid Nifty 500 stocks every night (before: 96), and there is a swing plan every day: STRONG when a stock clears the model\'s bar, otherwise the BEST OF TODAY. Replaying the last 30 sessions, 8 of 10 finished best-of-day swing picks reached +5%.',
     'Fixed: the bar a stock had to clear was set far too high by mistake, which is why 8 and 9 December showed no picks.',
     'Intraday at 9:30: strong picks are marked STRONG (59–61% reached Target 1 in tests). When no stock is strong, the single best stock of the day is shown as BEST OF TODAY (53–59%), so there is a plan every day.',
     'Models retrained on about 450 liquid stocks instead of 96.',

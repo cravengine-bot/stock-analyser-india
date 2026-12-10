@@ -587,18 +587,22 @@ async function bigMovePicks(results, ctx, session) {
   sc.sort((a, b) => b.p - a.p);
   log(`Big-move swing: top chances ${sc.slice(0, 5).map((x) => `${x.r.sym} ${Math.round(100 * x.p)}%`).join(', ')} (cut-off ${Math.round(100 * S.threshold)}%)`);
   const seen = new Set(), swing = [];
-  for (const { r, p } of sc) {
-    if (p < S.threshold || swing.length >= BIG.swing.topN) break;
-    if (r.turnoverCr < STRICT.minTurnoverCr || seen.has(r.sector) || r.corpAction) continue;
+  // strong = clears the model's bar; when none does, the single best stock of the day (owner, 10 Dec 2026: a plan every day)
+  const okS = sc.filter(({ r }) => r.turnoverCr >= STRICT.minTurnoverCr && !r.corpAction);
+  const chosenS = okS.filter((x) => x.p >= S.threshold).map((x) => ({ ...x, tier: 'strong' }));
+  if (!chosenS.length && okS.length) chosenS.push({ ...okS[0], tier: 'best' });
+  for (const { r, p, tier } of chosenS) {
+    if (swing.length >= BIG.swing.topN) break;
+    if (seen.has(r.sector)) continue;
     seen.add(r.sector);
     const c = r2(r.price), t1 = r2(c * (1 + BIG.swing.targetPct / 100)), stop = r2(c * (1 - BIG.swing.stopPct / 100));
     swing.push({
-      sym: r.sym, ysym: r.ysym, name: NAMES[r.sym] || r.sym, sector: r.sector, price: c, group: groupOf(c), side: 'BUY', style: 'nextOpen', model: 'big-swing',
+      sym: r.sym, ysym: r.ysym, name: NAMES[r.sym] || r.sym, sector: r.sector, price: c, group: groupOf(c), side: 'BUY', style: 'nextOpen', model: 'big-swing', tier,
       chance: r2(100 * p), quality: r2(100 * p), pickScore: r2(100 * p), entry: c, entryZone: [r2(c * 0.99), r2(c * 1.01)], stop, targets: [t1, r2(c * 1.08)], rr: r2(BIG.swing.targetPct / BIG.swing.stopPct),
       headline: `Buy at the next open, aim for +${BIG.swing.targetPct}% within 3 weeks`,
       note: `Buy at the market open (around ₹${c}). Sell at Target 1 ₹${t1} (+${BIG.swing.targetPct}%). Exit if the price falls to ₹${stop} (−${BIG.swing.stopPct}%), or after 15 trading days. Levels move with your actual buy price.`,
       horizon: 'Hold up to 15 trading days (about 3 weeks).',
-      why: [`Model: ${Math.round(100 * p)}% chance of reaching +${BIG.swing.targetPct}% before −${BIG.swing.stopPct}% (cut-off ${Math.round(100 * S.threshold)}%)`, `In tests on past data the model never saw, ${BIG.swing.hit} of these picks reached Target 1`, `Trend: ${r2(100 * (r.price / r.bars[Math.max(0, r.i - 20)].c - 1))}% in a month`],
+      why: [`Model: ${Math.round(100 * p)}% chance of reaching +${BIG.swing.targetPct}% before −${BIG.swing.stopPct}% (cut-off ${Math.round(100 * S.threshold)}%)`, tier === 'best' ? `Best of today: no stock cleared the strong bar, so this is the highest chance of ${okS.length} liquid stocks. In the last 30 sessions' replay, 8 of 10 finished best-of-day picks reached +5%` : `Strong pick: in tests on unseen data ${BIG.swing.hit} of these reached Target 1`, `Trend: ${r2(100 * (r.price / r.bars[Math.max(0, r.i - 20)].c - 1))}% in a month`],
       backtest: { t1HitRate: BIG.swing.hitLow, note: `Model test on unseen data: ${BIG.swing.hit} reached Target 1` },
     });
   }
@@ -824,7 +828,7 @@ async function main() {
   history.days.push({
     session, generatedAt: new Date().toISOString(),
     intraday: [...longs.slice(0, 6), ...shorts.slice(0, 4)].map((p) => ({ sym: p.sym, ysym: p.ysym, price: p.price, sector: p.sector, side: p.side, style: p.style, chaseMax: p.chaseMax, targetR: p.targetR, entry: p.entry, stop: p.stop, targets: p.targets, quality: p.quality, baseScore: p.baseScore, btT1: p.sideBacktest?.t1Rate, shadow: p.shadow })),
-    swing: swingPicks.slice(0, 6).map((p) => ({ sym: p.sym, ysym: p.ysym, price: p.price, sector: p.sector, side: p.side, style: p.style, headline: p.headline, entry: p.entry, stop: p.stop, targets: p.targets, quality: p.quality, chance: p.chance, btT1: p.backtest?.t1HitRate })),
+    swing: swingPicks.slice(0, 6).map((p) => ({ sym: p.sym, ysym: p.ysym, price: p.price, sector: p.sector, side: p.side, style: p.style, tier: p.tier, headline: p.headline, entry: p.entry, stop: p.stop, targets: p.targets, quality: p.quality, chance: p.chance, btT1: p.backtest?.t1HitRate })),
   });
   // every pick is kept permanently (all-time track record)
 

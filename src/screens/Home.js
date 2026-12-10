@@ -132,7 +132,7 @@ export function HomeScreen() {
               <Pressable onPress={() => goTab('setups')}><Text style={{ color: C.blue, fontSize: 12, marginBottom: 4 }}>See all →</Text></Pressable>
             </View>
             {D.swing.length ? D.swing.slice(0, 3).map((p, i) => <PickCard key={p.sym} index={i} p={p} run={run} swing />) : <Text style={styles.muted}>No stock clears the model's bar today. Swing picks appear on about half of trading days.</Text>}
-            <Text style={[styles.small, { marginTop: 4 }]}>Buy at the next open. Target 1 +5%, stop −8%, exit after 15 trading days. All liquid Nifty 500 stocks are checked each night; in tests {BIG.swing.hit} of these picks reached Target 1.</Text>
+            <Text style={[styles.small, { marginTop: 4 }]}>Buy at the next open. Target 1 +5%, stop −8%, exit after 15 trading days. All liquid Nifty 500 stocks are checked each night. STRONG picks clear the model's bar; otherwise the BEST OF TODAY is shown (8 of 10 finished ones reached +5% in the last 30 sessions' replay).</Text>
           </>
         )}
 

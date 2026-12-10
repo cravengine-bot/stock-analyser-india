@@ -40,7 +40,7 @@ export async function picks930(at930, { force = false } = {}) {
       scored.sort((a, b) => b.p - a.p);
       const r2 = (x) => Math.round(x * 100) / 100;
       // strong = clears the model's bar (top 2% in tests); when none does, show the single best stock of the day
-      let chosen = scored.filter((x) => x.p >= at930.threshold).slice(0, at930.topN || 3).map((x) => ({ ...x, tier: 'strong' }));
+      let chosen = scored.filter((x) => x.p >= (BIGM.intraday.threshold ?? at930.threshold)).slice(0, at930.topN || 3).map((x) => ({ ...x, tier: 'strong' }));
       if (!chosen.length && scored.length >= 10) chosen = [{ ...scored[0], tier: 'best' }];
       const picks = chosen.map(({ c, p, h15, last, tier }) => ({
         sym: c.sym, ysym: c.ysym, name: c.name, sector: c.sector, price: r2(last ?? c.price), side: 'BUY', style: 'orb930', model: 'big-930', tier,
