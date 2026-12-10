@@ -5,9 +5,11 @@
 import { cpr, intradayScore, swingScore } from './strategy.js';
 import { intradayScoreV4 } from './signals4.js';
 
+// Hit rates = share of picks that reached entry and then Target 1 in the two untouched test periods of the wide lab
+// (10 Dec 2026, ab-results/wide-6ee2c11.json; models trained on all liquid Nifty 500 stocks).
 export const BIG = {
-  swing: { targetPct: 5, stopPct: 8, hold: 15, topN: 3 },
-  intraday: { targetPct: 0.75, stopPct: 1.25, topN: 3, from: 570, until: 690 },
+  swing: { targetPct: 5, stopPct: 8, hold: 15, topN: 3, hit: '59–67%', hitLow: 59 },
+  intraday: { targetPct: 0.75, stopPct: 1.25, topN: 3, from: 570, until: 690, hit: '59–61%', hitLow: 59, bestHit: '53–59%', bestHitLow: 53 },
 };
 
 const emaUp = (bars) => { const m = {}; const k = 2 / 21; let e = bars[0]?.c; bars.forEach((b, j) => { const prev = e; e = b.c * k + e * (1 - k); m[b.date] = j > 20 && b.c > e && e >= prev; }); return m; };

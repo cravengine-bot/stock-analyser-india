@@ -104,7 +104,7 @@ export async function checkEntries() {
       await setStored('picks930Told', today);
       try {
         await Notifications.scheduleNotificationAsync({
-          content: { title: R.picks.length ? `9:30 intraday picks: ${R.picks.map((p) => p.sym).join(', ')}` : 'No intraday pick today', body: R.picks.length ? R.picks.map((p) => `${p.sym}: buy above ₹${p.entry}, target ₹${p.targets[0]}, stop ₹${p.stop}`).join(' · ') : 'No stock cleared the model at 9:30. No trade is fine.', data: {} },
+          content: { title: R.picks.length ? `9:30 intraday ${R.picks[0].tier === 'best' ? 'best of today' : 'picks'}: ${R.picks.map((p) => p.sym).join(', ')}` : 'No intraday pick today', body: R.picks.length ? R.picks.map((p) => `${p.sym}: buy above ₹${p.entry}, target ₹${p.targets[0]}, stop ₹${p.stop}`).join(' · ') : 'No stock cleared the model at 9:30. No trade is fine.', data: {} },
           trigger: Platform.OS === 'android' ? { channelId: 'alerts' } : null,
         });
       } catch {}
