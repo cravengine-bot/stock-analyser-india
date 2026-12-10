@@ -32,6 +32,5 @@ jobs:
           rm -f lab-*.jsonl lab-meta.json ab-result.json
           git config user.name ab-bot && git config user.email ab-bot@users.noreply.github.com
           git fetch origin ab-results:ab-results 2>/dev/null && git checkout -q ab-results || git checkout -q --orphan ab-results
-          git rm -rq --cached . 2>/dev/null || true
           cp /tmp/r.json "wide-${GITHUB_SHA::7}.json"
           git add -f wide-*.json && git commit -qm "wide ${GITHUB_SHA::7}" && git push -q origin ab-results
