@@ -2,6 +2,7 @@ name: Morning scan (top setups)
 on:
   schedule:
     - cron: '50 1 * * 1-5'   # 07:20 IST, Mon–Fri — GitHub often starts late; results usually ready ~8:00 AM. NSE holidays are skipped by the script.
+    - cron: '30 3 * * 0,6'   # 09:00 IST, Sat & Sun — refreshes details for the coming week
   workflow_dispatch:
 
 permissions:

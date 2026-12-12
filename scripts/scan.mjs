@@ -665,7 +665,8 @@ async function bigMovePicks(results, ctx, session) {
 async function main() {
   const t0 = Date.now();
   const todayIst = istNow().toISOString().slice(0, 10);
-  if (process.env.GITHUB_EVENT_NAME === 'schedule' && !isTradingDay(todayIst)) { log(`${todayIst} is not a trading day — skipping the scan.`); return; }
+  const weekend = [0, 6].includes(new Date(todayIst + 'T00:00:00Z').getUTCDay()); // weekend runs refresh the data for Monday
+  if (process.env.GITHUB_EVENT_NAME === 'schedule' && !weekend && !isTradingDay(todayIst)) { log(`${todayIst} is not a trading day — skipping the scan.`); return; }
   const session = sessionDate();
   await upstoxSetup();
 
