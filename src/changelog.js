@@ -1,5 +1,9 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '5.5.3': [
+    'IPO verdict now also weighs the wider picture: Nifty trend, how recent IPOs have done since listing, and news headlines about the company (good vs warning signs).',
+    'IPOs marked Consider show targets if you get shares: Target 1 (+8% or +15%), Target 2 (+15% or +30%) and an exit level 5% below the issue price. These are rule-of-thumb levels, not backtested.',
+  ],
   '5.5.2': [
     'Smarter IPO verdict: Consider / Neutral / Avoid now weighs who is bidding (big institutions vs retail), how much is fresh money vs existing owners selling, overall demand, and SME risk, with the good points and risks listed. Company financials and valuation are not included (no free source).',
   ],

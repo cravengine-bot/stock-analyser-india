@@ -359,7 +359,7 @@ function AlertsPage({ onBack }) {
 
 // ---------------------------------------------------------------- IPOs & new listings
 /** Consider / Neutral / Avoid for an open IPO from NSE data: who is bidding (big institutions vs retail), fresh money vs owners selling, overall demand and board. Education only. */
-export function ipoVerdict(x, d = {}) {
+export function ipoVerdict(x, d = {}, w = {}) {
   const n = (v) => { const k = parseFloat(String(v ?? '').replace(/[^0-9.]/g, '')); return isFinite(k) ? k : null; };
   const sub = n(x.subscribed), sme = x.series === 'SME';
   const m = /(\d{1,2})-([A-Za-z]{3})-(\d{4})/.exec(String(x.end || ''));
@@ -386,12 +386,31 @@ export function ipoVerdict(x, d = {}) {
     else if (sub < ok && lastDay) { score -= 1; minus.push(`overall only ${sub}× subscribed`); }
   }
   if (sme) { score -= 1; minus.push('SME shares are small and can be hard to sell'); }
+  // The wider picture: market mood, how recent IPOs have done, and the news about this company
+  if (w.regime > 0) { score += 1; plus.push('Nifty is in an uptrend (IPOs usually list better then)'); }
+  else if (w.regime < 0) { score -= 1; minus.push('Nifty is in a downtrend (listings often suffer)'); }
+  if (w.ipoHeat != null) {
+    if (w.ipoHeat >= 10) { score += 1; plus.push(`recent IPOs are up ${w.ipoHeat}% (median) since listing`); }
+    else if (w.ipoHeat <= -5) { score -= 1; minus.push(`recent IPOs are down ${Math.abs(w.ipoHeat)}% (median) since listing`); }
+  }
+  const nw = (w.news || {})[x.sym + x.series];
+  if (nw) {
+    if (nw.score >= 2) { score += 1; plus.push(`news is positive (${nw.good} good vs ${nw.bad} bad headlines)`); }
+    else if (nw.score <= -1) { score -= 1; minus.push(`news has warnings (${nw.bad} negative headlines${nw.example ? `, e.g. "${nw.example}"` : ''})`); }
+  }
   const known = qib != null || fresh != null || ofs != null;
   const parts = [plus.length && `Good: ${plus.join(', ')}.`, minus.length && `Risk: ${minus.join(', ')}.`].filter(Boolean).join(' ');
   if (!known && !lastDay) return { v: 'Neutral', why: `${parts} Not enough data yet; check again on the last day.`.trim() };
   if (!lastDay && qib == null) return { v: 'Neutral', why: `${parts} Most bids come on the last day; check again before it closes.`.trim() };
   const v = score >= 3 ? 'Consider' : score <= 0 ? 'Avoid' : 'Neutral';
-  return { v, why: (parts || 'Little data from NSE.') + (known ? '' : ' Investor-type data was not available.') };
+  // Targets for Consider: rule-of-thumb listing-gain levels from the upper price band (not backtested)
+  let targets = null;
+  const band = String(x.band || '').match(/[0-9]+(?:\.[0-9]+)?/g), hi = band ? +band[band.length - 1] : null;
+  if (v === 'Consider' && hi) {
+    const [g1, g2] = score >= 5 ? [0.15, 0.3] : [0.08, 0.15];
+    targets = { issue: hi, t1: Math.round(hi * (1 + g1)), t2: Math.round(hi * (1 + g2)), stop: Math.round(hi * 0.95), g1: Math.round(g1 * 100), g2: Math.round(g2 * 100) };
+  }
+  return { v, score, targets, why: (parts || 'Little data from NSE.') + (known ? '' : ' Investor-type data was not available.') };
 }
 
 function IpoPage({ onBack }) {
@@ -405,10 +424,22 @@ function IpoPage({ onBack }) {
   const [ipos, setIpos] = useState(null);
   useEffect(() => { nseOpenIpos().then(setIpos).catch(() => setIpos([])); }, []);
   const [det, setDet] = useState({});
+  const [ipoNews, setIpoNews] = useState({});
+  useEffect(() => {
+    const GOOD = /oversubscri|strong|robust|anchor|gmp (rises|up|jumps)|profit (rises|jumps|up)|growth|top pick|subscribe rating|bullish/i;
+    const BAD = /\bloss|sebi|probe|fraud|raid|default|decline|weak|gmp (falls|drops|crash|down)|avoid|controvers|lawsuit|penalty/i;
+    (ipos || []).slice(0, 12).forEach((x) => googleNews(`${(x.name || x.sym).replace(/limited|ltd\.?/gi, '').trim()} IPO`, 30).then((items) => {
+      const good = items.filter((i) => GOOD.test(i.title)).length, badItems = items.filter((i) => BAD.test(i.title));
+      setIpoNews((o) => ({ ...o, [x.sym + x.series]: { good, bad: badItems.length, score: good - 2 * badItems.length, example: badItems[0]?.title?.slice(0, 70) } }));
+    }).catch(() => {}));
+  }, [ipos]);
   useEffect(() => {
     (ipos || []).slice(0, 12).forEach((x) => nseIpoDetail(x.sym, x.series).then((d) => setDet((o) => ({ ...o, [x.sym + x.series]: d }))).catch(() => {}));
   }, [ipos]);
   const D = feed.D, listings = feed.M?.listings || [];
+  const recentIpos = (D?.newListings || []).filter((l) => l.board !== 'SME' && l.days <= 90 && l.sinceListingPct != null);
+  const ipoHeat = recentIpos.length >= 3 ? Math.round(recentIpos.map((l) => l.sinceListingPct).sort((a, b) => a - b)[Math.floor(recentIpos.length / 2)]) : null;
+  const world = { regime: feed.M?.regime, ipoHeat, news: ipoNews };
   return (
     <View style={{ flex: 1 }}>
       <TopBar title="IPOs & new listings" onBack={onBack} />
@@ -425,11 +456,13 @@ function IpoPage({ onBack }) {
                 <Text style={styles.small}>Price band {x.band || '—'}{x.lot ? ` · lot ${x.lot} shares` : ''}</Text>
                 <Text style={styles.small}>Open {x.start || '—'} → closes {x.end || '—'}</Text>
                 {x.subscribed != null && x.subscribed !== '' && <Text style={{ color: +x.subscribed >= 1 ? C.green : C.amber, fontSize: 12, fontWeight: '700' }}>Subscribed {x.subscribed}×</Text>}
-                {(() => { const r = ipoVerdict(x, det[x.sym + x.series]); const col = r.v === 'Consider' ? C.green : r.v === 'Avoid' ? C.red : C.amber; return (
+                {(() => { const r = ipoVerdict(x, det[x.sym + x.series], world); const col = r.v === 'Consider' ? C.green : r.v === 'Avoid' ? C.red : C.amber; return (<>
                   <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 6 }}>
                     <Badge text={r.v} color={col} />
                     <Text style={[styles.small, { flex: 1 }]}>{r.why}</Text>
-                  </View>); })()}
+                  </View>
+                  {r.targets && <Text style={{ color: C.green, fontSize: 12, fontWeight: '700', marginTop: 4 }}>If allotted: Target 1 ₹{r.targets.t1} (+{r.targets.g1}%) · Target 2 ₹{r.targets.t2} (+{r.targets.g2}%) · exit below ₹{r.targets.stop} (−5% from ₹{r.targets.issue})</Text>}
+                  </>); })()}
               </View>
             ))}
           </>
@@ -444,7 +477,7 @@ function IpoPage({ onBack }) {
           </Card>
         )}
         <Text style={styles.h2}>Open & upcoming IPOs (news)</Text>
-        <Text style={styles.small}>Latest IPO news headlines. Consider / Neutral / Avoid on open IPOs is a rough guide from NSE data (institutional vs retail demand, fresh money vs owners selling, overall demand). Company financials and valuation are not included. Not advice. Always check the issue details on NSE/BSE or your broker before applying.</Text>
+        <Text style={styles.small}>Latest IPO news headlines. Consider / Neutral / Avoid on open IPOs is a rough guide from NSE data (institutional vs retail demand, fresh money vs owners selling, overall demand) plus market mood, how recent IPOs have done and news headlines. Targets are rule-of-thumb listing levels, not backtested. Company financials and valuation are not included. Not advice. Always check the issue details on NSE/BSE or your broker before applying.</Text>
         {news === null && <Text style={styles.muted}>Loading headlines…</Text>}
         {(news || []).map((a, i) => (
           <Pressable key={i} onPress={() => a.link && Linking.openURL(a.link)} style={styles.news}>
