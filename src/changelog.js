@@ -1,5 +1,10 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '5.5.7': [
+    'Fixed: dragging across a chart on a stock page no longer slides to the next tab; it moves the chart\'s crosshair instead.',
+    'Fixed: the version number and the "What\'s new" note were missing after the last few updates.',
+    'Also in recent updates: IPOs get Take / Skip / Wait with separate listing-gain and long-term plans and their own targets; the scroll freeze after touching the 5-minute chart is fixed; scans also run on Saturday and Sunday.',
+  ],
   '5.5.6': [
     'Fixed: after touching the 5-minute chart on a stock\'s Overview, the page could stop scrolling on every tab until you reopened the stock.',
     'The app version is now shown at the bottom of the More page.',

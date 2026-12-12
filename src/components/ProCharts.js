@@ -32,6 +32,9 @@ function dotPaths(arr, n, x, y, isA, r) {
   return [a, b];
 }
 
+/** True while a finger is on a chart, so the page's sideways swipe (next tab) leaves it alone */
+export const chartTouch = { active: false };
+
 function useCrosshair(count, padL, plotW) {
   const [rawIdx, setIdx] = useState(null);
   // the data length can shrink (e.g. switching 1Y → 1M); never point past the end
@@ -51,7 +54,8 @@ function useCrosshair(count, padL, plotW) {
     onPanResponderMove: (e) => pick(e.nativeEvent.locationX),
     onPanResponderRelease: () => {},
   }), []);
-  return [idx, setIdx, responder.panHandlers];
+  const handlers = { ...responder.panHandlers, onTouchStart: () => { chartTouch.active = true; }, onTouchEnd: () => { chartTouch.active = false; }, onTouchCancel: () => { chartTouch.active = false; } };
+  return [idx, setIdx, handlers];
 }
 
 /**

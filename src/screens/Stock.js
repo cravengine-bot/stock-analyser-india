@@ -8,7 +8,7 @@ import { Icon } from '../components/Icons';
 import { Hero } from '../components/Logo';
 import * as Haptic from '../haptics';
 import { LineChart, RangeBars, ScoreBar } from '../components/Charts';
-import { HBars, IntradayChart, MultiLineChart, ProCandleChart } from '../components/ProCharts';
+import { chartTouch, HBars, IntradayChart, MultiLineChart, ProCandleChart } from '../components/ProCharts';
 import { analyse } from '../engine/analyse';
 import { istNow, searchSymbols } from '../engine/data';
 import { fetchMorningPicks } from '../engine/daily';
@@ -198,8 +198,8 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
   const horizontal = (g) => Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.8;
   const swipe = useMemo(() => PanResponder.create({
     // Capture clear sideways drags before the vertical list sees them (bubble only on Chart, so the crosshair still works)
-    onMoveShouldSetPanResponderCapture: (_, g) => tabNow.current !== 'Chart' && !busy.current && horizontal(g),
-    onMoveShouldSetPanResponder: (_, g) => !busy.current && horizontal(g),
+    onMoveShouldSetPanResponderCapture: (_, g) => tabNow.current !== 'Chart' && !chartTouch.active && !busy.current && horizontal(g),
+    onMoveShouldSetPanResponder: (_, g) => !chartTouch.active && !busy.current && horizontal(g),
     onPanResponderGrant: () => setLockY(true),
     onPanResponderMove: (_, g) => {
       const i = tabs.indexOf(tabNow.current), edge = (g.dx > 0 && i === 0) || (g.dx < 0 && i === tabs.length - 1);
@@ -221,6 +221,7 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
   }), [tabs.join(), width]);
   // Safety net: if a swipe ends without its release event (e.g. a chart grabbed the touch), unlock scrolling
   const heal = () => setTimeout(() => {
+    chartTouch.active = false;
     if (busy.current) return;
     setLockY(false);
     Animated.spring(slide, { toValue: 0, speed: 20, bounciness: 0, useNativeDriver: true }).start();
