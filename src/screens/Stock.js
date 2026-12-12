@@ -219,6 +219,13 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
     onPanResponderTerminate: () => { Animated.spring(slide, { toValue: 0, useNativeDriver: true }).start(() => setLockY(false)); },
     onPanResponderTerminationRequest: () => false,
   }), [tabs.join(), width]);
+  // Safety net: if a swipe ends without its release event (e.g. a chart grabbed the touch), unlock scrolling
+  const heal = () => setTimeout(() => {
+    if (busy.current) return;
+    setLockY(false);
+    Animated.spring(slide, { toValue: 0, speed: 20, bounciness: 0, useNativeDriver: true }).start();
+  }, 400);
+  useEffect(() => { if (!busy.current) setLockY(false); }, [tab]);
   // Tapping a chip slides the new section in from the matching side too
   const prevTab = useRef(tab);
   useEffect(() => {
@@ -229,7 +236,7 @@ export function Result({ A, tab, setTab, onRefresh, ctx = {} }) {
   }, [tab]);
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ flex: 1, overflow: 'hidden' }} {...swipe.panHandlers}>
+      <View style={{ flex: 1, overflow: 'hidden' }} {...swipe.panHandlers} onTouchEnd={heal} onTouchCancel={heal}>
       <Animated.View style={{ flex: 1, transform: [{ translateX: slide }], opacity: slide.interpolate({ inputRange: [-width, 0, width], outputRange: [0.4, 1, 0.4], extrapolate: 'clamp' }) }}>
       <Animated.ScrollView key={tab} scrollEnabled={!lockY} onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ padding: 16, paddingTop: headTotal + 4, paddingBottom: 40 }}>
         <View>

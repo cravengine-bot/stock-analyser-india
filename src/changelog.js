@@ -1,5 +1,9 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '5.5.6': [
+    'Fixed: after touching the 5-minute chart on a stock\'s Overview, the page could stop scrolling on every tab until you reopened the stock.',
+    'The app version is now shown at the bottom of the More page.',
+  ],
   '5.5.5': [
     'Each open IPO now has two separate answers: one for listing-day gains and one for holding long term (1–2 years), each with Take, Skip or Wait and its own plan, targets and exit level.',
     'The long-term view looks at how much money goes into the business, how strongly big institutions bid, retail hype, SME risk and the news. Not backtested.',

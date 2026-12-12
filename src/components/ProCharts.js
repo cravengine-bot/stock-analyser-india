@@ -46,7 +46,7 @@ function useCrosshair(count, padL, plotW) {
   const responder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > Math.abs(g.dy),
-    onPanResponderTerminationRequest: () => false,
+    onPanResponderTerminationRequest: () => true, // let the page scroll take over; never hold the screen
     onPanResponderGrant: (e) => pick(e.nativeEvent.locationX),
     onPanResponderMove: (e) => pick(e.nativeEvent.locationX),
     onPanResponderRelease: () => {},

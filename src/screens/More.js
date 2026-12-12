@@ -60,7 +60,8 @@ export function MoreScreen({ page, setPage }) {
         <EntryAlertSwitch />
         <ThemeSwitch />
         <LockSwitch />
-        <Text style={[styles.small, { marginTop: 16 }]}>Arth (formerly Stock Analyser India) · Rules-based technical setups for education and research. Not investment advice or a SEBI-registered recommendation.</Text>
+        <Text style={{ color: C.text, fontWeight: '700', marginTop: 16 }}>Version {JS_VERSION}</Text>
+        <Text style={[styles.small, { marginTop: 4 }]}>Arth (formerly Stock Analyser India) · Rules-based technical setups for education and research. Not investment advice or a SEBI-registered recommendation.</Text>
       </ScrollView>
     </View>
   );
