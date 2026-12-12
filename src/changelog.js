@@ -1,5 +1,9 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '5.5.4': [
+    'IPO verdict is now Take, Skip or Wait, with a step-by-step plan for each: how to apply, what to do on listing day, when to sell, and what to do if you skip it.',
+    'Targets and the exit level are now worked out for each IPO from its own numbers (institutional demand, overall demand, owners selling, market trend, recent IPOs, news) instead of fixed percentages. Not backtested.',
+  ],
   '5.5.3': [
     'IPO verdict now also weighs the wider picture: Nifty trend, how recent IPOs have done since listing, and news headlines about the company (good vs warning signs).',
     'IPOs marked Consider show targets if you get shares: Target 1 (+8% or +15%), Target 2 (+15% or +30%) and an exit level 5% below the issue price. These are rule-of-thumb levels, not backtested.',

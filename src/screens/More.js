@@ -400,17 +400,28 @@ export function ipoVerdict(x, d = {}, w = {}) {
   }
   const known = qib != null || fresh != null || ofs != null;
   const parts = [plus.length && `Good: ${plus.join(', ')}.`, minus.length && `Risk: ${minus.join(', ')}.`].filter(Boolean).join(' ');
-  if (!known && !lastDay) return { v: 'Neutral', why: `${parts} Not enough data yet; check again on the last day.`.trim() };
-  if (!lastDay && qib == null) return { v: 'Neutral', why: `${parts} Most bids come on the last day; check again before it closes.`.trim() };
-  const v = score >= 3 ? 'Consider' : score <= 0 ? 'Avoid' : 'Neutral';
-  // Targets for Consider: rule-of-thumb listing-gain levels from the upper price band (not backtested)
-  let targets = null;
   const band = String(x.band || '').match(/[0-9]+(?:\.[0-9]+)?/g), hi = band ? +band[band.length - 1] : null;
-  if (v === 'Consider' && hi) {
-    const [g1, g2] = score >= 5 ? [0.15, 0.3] : [0.08, 0.15];
-    targets = { issue: hi, t1: Math.round(hi * (1 + g1)), t2: Math.round(hi * (1 + g2)), stop: Math.round(hi * 0.95), g1: Math.round(g1 * 100), g2: Math.round(g2 * 100) };
-  }
-  return { v, score, targets, why: (parts || 'Little data from NSE.') + (known ? '' : ' Investor-type data was not available.') };
+  const why = parts || 'Little data from NSE.';
+  if (!lastDay && (qib == null || score < 3)) return { v: 'Wait', score, why, plan: ['Do not decide yet: most bids, especially from big institutions, come on the last day.', 'Open this page again on the last day before 3 PM and follow the Take or Skip plan shown then.'] };
+  // Expected listing gain for THIS IPO, built from its own numbers (rule of thumb, not backtested)
+  const lg = (v) => Math.log10(1 + Math.max(0, v || 0));
+  const tot = (fresh || 0) + (ofs || 0), ofsPct = tot ? ((ofs || 0) / tot) * 100 : 50;
+  let exp = -4 + 9 * lg(qib ?? sub) + 4 * lg(sub) + 2 * lg(d.nii) - 0.06 * (ofsPct - 50)
+    + 3 * Math.sign(w.regime || 0) + 0.25 * Math.max(-20, Math.min(30, w.ipoHeat || 0)) + 1.5 * Math.max(-2, Math.min(2, nw?.score || 0)) - (sme ? 3 : 0);
+  exp = Math.round(Math.max(-25, Math.min(90, exp)));
+  const take = score >= 3 && exp >= 5;
+  if (!take || !hi) return { v: 'Skip', score, exp, why: `${why} Expected listing move about ${exp > 0 ? '+' : ''}${exp}%.`, plan: [
+    'Do not apply in this IPO.',
+    exp < 0 ? 'Odds favour a listing at or below the issue price; the money is better kept free.' : 'The likely listing gain is too small for the risk.',
+    'If you still like the company, wait 2–4 weeks after listing: look at it again in "Recently listed — with analysis" once the price settles and only buy if it holds above its listing-day high.'] };
+  const t1g = Math.max(3, Math.round(exp * 0.6)), t2g = Math.max(t1g + 3, exp), stopg = Math.max(3, Math.min(10, Math.round(exp / 4)));
+  const targets = { issue: hi, t1: Math.round(hi * (1 + t1g / 100)), t2: Math.round(hi * (1 + t2g / 100)), stop: Math.round(hi * (1 - stopg / 100)), g1: t1g, g2: t2g, sg: stopg };
+  return { v: 'Take', score, exp, targets, why: `${why} Expected listing move about +${exp}%.`, plan: [
+    `Apply at the cut-off price (₹${hi}) on the last day${sme ? '; SME lots are large, so put in only money you can lock up' : ', 1 lot is enough to test it'}.`,
+    `Listing day: if it opens at or above Target 1 ₹${targets.t1} (+${t1g}%), sell half at the open and keep the rest for Target 2 ₹${targets.t2} (+${t2g}%).`,
+    `If it opens between ₹${hi} and ₹${targets.t1}, hold for Target 1 but sell everything if it falls below ₹${targets.stop} (−${stopg}%).`,
+    `If it opens below ₹${targets.stop}, sell at once and do not average down.`,
+    'Not allotted? Do not chase it on listing day above Target 1.'] };
 }
 
 function IpoPage({ onBack }) {
@@ -456,12 +467,13 @@ function IpoPage({ onBack }) {
                 <Text style={styles.small}>Price band {x.band || '—'}{x.lot ? ` · lot ${x.lot} shares` : ''}</Text>
                 <Text style={styles.small}>Open {x.start || '—'} → closes {x.end || '—'}</Text>
                 {x.subscribed != null && x.subscribed !== '' && <Text style={{ color: +x.subscribed >= 1 ? C.green : C.amber, fontSize: 12, fontWeight: '700' }}>Subscribed {x.subscribed}×</Text>}
-                {(() => { const r = ipoVerdict(x, det[x.sym + x.series], world); const col = r.v === 'Consider' ? C.green : r.v === 'Avoid' ? C.red : C.amber; return (<>
+                {(() => { const r = ipoVerdict(x, det[x.sym + x.series], world); const col = r.v === 'Take' ? C.green : r.v === 'Skip' ? C.red : C.amber; return (<>
                   <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 6 }}>
                     <Badge text={r.v} color={col} />
                     <Text style={[styles.small, { flex: 1 }]}>{r.why}</Text>
                   </View>
-                  {r.targets && <Text style={{ color: C.green, fontSize: 12, fontWeight: '700', marginTop: 4 }}>If allotted: Target 1 ₹{r.targets.t1} (+{r.targets.g1}%) · Target 2 ₹{r.targets.t2} (+{r.targets.g2}%) · exit below ₹{r.targets.stop} (−5% from ₹{r.targets.issue})</Text>}
+                  <Text style={{ color: C.text, fontSize: 12, fontWeight: '800', marginTop: 6 }}>{r.v === 'Take' ? 'Plan if you take it' : r.v === 'Skip' ? 'Plan: skip it' : 'Plan: wait'}</Text>
+                  {(r.plan || []).map((t, i) => <Text key={i} style={[styles.small, { marginTop: 2 }]}>{i + 1}. {t}</Text>)}
                   </>); })()}
               </View>
             ))}
@@ -477,7 +489,7 @@ function IpoPage({ onBack }) {
           </Card>
         )}
         <Text style={styles.h2}>Open & upcoming IPOs (news)</Text>
-        <Text style={styles.small}>Latest IPO news headlines. Consider / Neutral / Avoid on open IPOs is a rough guide from NSE data (institutional vs retail demand, fresh money vs owners selling, overall demand) plus market mood, how recent IPOs have done and news headlines. Targets are rule-of-thumb listing levels, not backtested. Company financials and valuation are not included. Not advice. Always check the issue details on NSE/BSE or your broker before applying.</Text>
+        <Text style={styles.small}>Latest IPO news headlines. Take / Skip / Wait on open IPOs is a rough guide from NSE data (institutional vs retail demand, fresh money vs owners selling, overall demand) plus market mood, how recent IPOs have done and news headlines. Targets are worked out for each IPO from its own numbers but are not backtested. Company financials and valuation are not included. Not advice. Always check the issue details on NSE/BSE or your broker before applying.</Text>
         {news === null && <Text style={styles.muted}>Loading headlines…</Text>}
         {(news || []).map((a, i) => (
           <Pressable key={i} onPress={() => a.link && Linking.openURL(a.link)} style={styles.news}>
