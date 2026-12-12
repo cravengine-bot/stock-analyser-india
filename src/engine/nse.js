@@ -186,6 +186,35 @@ export async function nseOpenIpos() {
   }));
 }
 
+/** Extra IPO facts from NSE's IPO page: subscription by investor type and fresh issue vs offer for sale. Best effort; missing fields are null. */
+export async function nseIpoDetail(sym, series) {
+  const num = (v) => { const n = parseFloat(String(v ?? '').replace(/,/g, '').replace(/[^0-9.]/g, '')); return isFinite(n) ? n : null; };
+  const out = { qib: null, nii: null, retail: null, fresh: null, ofs: null };
+  const cat = await nseWeb(`market-data/issue-information?symbol=${sym}&series=${series}&type=Active`, `ipo-active-category?symbol=${encodeURIComponent(sym)}`).catch(() => null);
+  const rows = Array.isArray(cat) ? cat : cat?.dataList || cat?.data || [];
+  for (const r of rows) {
+    const name = String(r.category || r.categoryName || '');
+    const t = num(r.noOfTime ?? r.noOfTimes ?? r.subscribed);
+    if (t == null) continue;
+    if (/qualified|qib/i.test(name) && out.qib == null) out.qib = t;
+    else if (/non.?inst|nii|hni/i.test(name) && out.nii == null) out.nii = t;
+    else if (/retail|rii/i.test(name) && out.retail == null) out.retail = t;
+  }
+  const det = await nseWeb(`market-data/issue-information?symbol=${sym}&series=${series}&type=Active`, `ipo-detail?symbol=${encodeURIComponent(sym)}&series=${series}`).catch(() => null);
+  const walk = (o, d = 0) => {
+    if (!o || typeof o !== 'object' || d > 6) return;
+    const label = String(o.title || o.label || o.key || o.name || '');
+    const val = o.value ?? o.val;
+    if (val != null) {
+      if (/fresh/i.test(label) && out.fresh == null) out.fresh = num(val);
+      if (/offer for sale|ofs/i.test(label) && out.ofs == null) out.ofs = num(val);
+    }
+    Object.values(o).forEach((v) => walk(v, d + 1));
+  };
+  walk(det);
+  return out;
+}
+
 /** FII/DII cash-market buy/sell for the latest session (₹ crore), from NSE's website. Throws if NSE blocks the request. */
 export async function nseFiiDiiCash() {
   const rows = await nseWeb('reports/fii-dii', 'fiidiiTradeReact');

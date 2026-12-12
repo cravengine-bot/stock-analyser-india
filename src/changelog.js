@@ -1,5 +1,8 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '5.5.2': [
+    'Smarter IPO verdict: Consider / Neutral / Avoid now weighs who is bidding (big institutions vs retail), how much is fresh money vs existing owners selling, overall demand, and SME risk, with the good points and risks listed. Company financials and valuation are not included (no free source).',
+  ],
   '5.5.1': [
     'IPOs open for subscription now show a verdict: Consider, Neutral or Avoid, with a short reason, based on how many times the issue is subscribed (stricter for SME IPOs). A rough guide only, not advice.',
   ],
