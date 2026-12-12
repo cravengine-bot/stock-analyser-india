@@ -1,5 +1,8 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '5.5.1': [
+    'IPOs open for subscription now show a verdict: Consider, Neutral or Avoid, with a short reason, based on how many times the issue is subscribed (stricter for SME IPOs). A rough guide only, not advice.',
+  ],
   '5.5.0': [
     'Swing picks now check all liquid Nifty 500 stocks every night (before: 96), and there is a swing plan every day: STRONG when a stock clears the model\'s bar, otherwise the BEST OF TODAY. Replaying the last 30 sessions, 8 of 10 finished best-of-day swing picks reached +5%.',
     'Fixed: the bar a stock had to clear was set far too high by mistake, which is why 8 and 9 December showed no picks.',

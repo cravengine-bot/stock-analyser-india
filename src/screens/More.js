@@ -358,6 +358,22 @@ function AlertsPage({ onBack }) {
 }
 
 // ---------------------------------------------------------------- IPOs & new listings
+/** Consider / Neutral / Avoid for an open IPO, from NSE subscription (times), board and days left. Education only. */
+export function ipoVerdict(x) {
+  const sub = parseFloat(String(x.subscribed ?? '').replace(/[^0-9.]/g, ''));
+  const sme = x.series === 'SME';
+  const m = /(\d{1,2})-([A-Za-z]{3})-(\d{4})/.exec(String(x.end || ''));
+  const mi = m ? 'JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(m[2][0].toUpperCase() + m[2].slice(1, 3).toLowerCase()) / 3 : -1;
+  const end = m && mi >= 0 ? new Date(+m[3], mi, +m[1], 17).getTime() : NaN;
+  const lastDay = !isFinite(end) || end - Date.now() < 36e5 * 24;
+  if (!isFinite(sub)) return { v: 'Neutral', why: 'No subscription data yet. Check again near the last day.' };
+  const good = sme ? 50 : 10, ok = sme ? 10 : 2;
+  if (sub >= good) return { v: 'Consider', why: `Strong demand (${sub}×). Heavily subscribed IPOs usually list higher${sme ? ', but SME shares are small and hard to sell later' : ''}.` };
+  if (sub >= ok) return { v: 'Neutral', why: `Moderate demand (${sub}×). Listing gain is uncertain; apply only if you like the business.` };
+  if (!lastDay) return { v: 'Neutral', why: `Only ${sub}× so far. Most buying comes on the last day; check again before it closes.` };
+  return { v: 'Avoid', why: `Weak demand (${sub}×)${sme ? ' for an SME issue' : ''}. Weakly subscribed IPOs often list flat or below the issue price.` };
+}
+
 function IpoPage({ onBack }) {
   const { feed, run } = useApp();
   const [news, setNews] = useState(null);
@@ -385,6 +401,11 @@ function IpoPage({ onBack }) {
                 <Text style={styles.small}>Price band {x.band || '—'}{x.lot ? ` · lot ${x.lot} shares` : ''}</Text>
                 <Text style={styles.small}>Open {x.start || '—'} → closes {x.end || '—'}</Text>
                 {x.subscribed != null && x.subscribed !== '' && <Text style={{ color: +x.subscribed >= 1 ? C.green : C.amber, fontSize: 12, fontWeight: '700' }}>Subscribed {x.subscribed}×</Text>}
+                {(() => { const r = ipoVerdict(x); const col = r.v === 'Consider' ? C.green : r.v === 'Avoid' ? C.red : C.amber; return (
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 6 }}>
+                    <Badge text={r.v} color={col} />
+                    <Text style={[styles.small, { flex: 1 }]}>{r.why}</Text>
+                  </View>); })()}
               </View>
             ))}
           </>
@@ -399,7 +420,7 @@ function IpoPage({ onBack }) {
           </Card>
         )}
         <Text style={styles.h2}>Open & upcoming IPOs (news)</Text>
-        <Text style={styles.small}>Latest IPO news headlines. Always check the issue details on NSE/BSE or your broker before applying.</Text>
+        <Text style={styles.small}>Latest IPO news headlines. Consider / Neutral / Avoid on open IPOs is a rough guide from subscription demand only, not advice. Always check the issue details on NSE/BSE or your broker before applying.</Text>
         {news === null && <Text style={styles.muted}>Loading headlines…</Text>}
         {(news || []).map((a, i) => (
           <Pressable key={i} onPress={() => a.link && Linking.openURL(a.link)} style={styles.news}>
