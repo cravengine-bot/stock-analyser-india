@@ -359,7 +359,7 @@ function AlertsPage({ onBack }) {
 
 // ---------------------------------------------------------------- IPOs & new listings
 /** Consider / Neutral / Avoid for an open IPO from NSE data: who is bidding (big institutions vs retail), fresh money vs owners selling, overall demand and board. Education only. */
-export function ipoVerdict(x, d = {}, w = {}) {
+function listingPlan(x, d = {}, w = {}) {
   const n = (v) => { const k = parseFloat(String(v ?? '').replace(/[^0-9.]/g, '')); return isFinite(k) ? k : null; };
   const sub = n(x.subscribed), sme = x.series === 'SME';
   const m = /(\d{1,2})-([A-Za-z]{3})-(\d{4})/.exec(String(x.end || ''));
@@ -424,6 +424,50 @@ export function ipoVerdict(x, d = {}, w = {}) {
     'Not allotted? Do not chase it on listing day above Target 1.'] };
 }
 
+/** Long-term holding view for an IPO (months to years), separate from listing-day gains. Rule of thumb, not backtested. */
+function holdPlan(x, d = {}, w = {}, L = {}) {
+  const sme = x.series === 'SME';
+  const band = String(x.band || '').match(/[0-9]+(?:\.[0-9]+)?/g), hi = band ? +band[band.length - 1] : null;
+  const { qib, retail, fresh, ofs } = d;
+  const tot = (fresh || 0) + (ofs || 0), freshPct = tot ? Math.round(((fresh || 0) / tot) * 100) : null;
+  const nw = (w.news || {})[x.sym + x.series];
+  let s = 0; const plus = [], minus = [];
+  if (freshPct != null) {
+    if (freshPct >= 60) { s += 2; plus.push(`${freshPct}% of the money goes into the business`); }
+    else if (freshPct <= 30) { s -= 2; minus.push(`only ${freshPct}% goes into the business; owners are mostly cashing out`); }
+  }
+  if (qib != null) {
+    if (qib >= 30) { s += 2; plus.push(`big institutions bid ${qib}×, a sign they rate the business`); }
+    else if (qib >= 10) { s += 1; plus.push(`institutions bid ${qib}×`); }
+    else if (qib < 3) { s -= 2; minus.push(`institutions bid only ${qib}×`); }
+    if (retail != null && retail > 3 * Math.max(qib, 0.1)) { s -= 1; minus.push('demand is mostly retail hype'); }
+  }
+  if (sme) { s -= 2; minus.push('SME stocks trade thinly and are hard to exit'); }
+  if (nw && nw.score <= -1) { s -= 2; minus.push('warning signs in the news'); }
+  else if (nw && nw.score >= 2) { s += 1; plus.push('news flow is positive'); }
+  const why = [plus.length && `Good: ${plus.join(', ')}.`, minus.length && `Risk: ${minus.join(', ')}.`].filter(Boolean).join(' ') || 'Little data to judge the business.';
+  if (L.v === 'Wait') return { v: 'Wait', why, plan: ['Decide on the last day, once big institutions have bid.'] };
+  const exp = L.exp ?? 0;
+  if (s < 3 || !hi) return { v: 'Skip', why, plan: [
+    'Not one to hold long term on today\'s data.',
+    'If you get shares anyway, follow the listing plan and do not turn a listing trade into a long-term hold.',
+    'Look at it again after its first 2 quarterly results; buy only if sales and profit grow and the price stays above the issue price.'] };
+  const g1 = Math.min(60, Math.round(Math.max(exp, 5) * 0.8 + 5 + 2 * s)), g2 = Math.round(g1 * 1.6);
+  const stop = Math.round(hi * 0.85);
+  return { v: 'Take', why, targets: { t1: Math.round(hi * (1 + g1 / 100)), t2: Math.round(hi * (1 + g2 / 100)), g1, g2, stop }, plan: [
+    `Apply at the cut-off price (₹${hi}). Plan to hold 1–2 years, not just for listing day.`,
+    `Targets: ₹${Math.round(hi * (1 + g1 / 100))} (+${g1}%) in about 12 months, then ₹${Math.round(hi * (1 + g2 / 100))} (+${g2}%) if results keep growing.`,
+    `Exit if it closes a full week below ₹${stop} (−15% from the issue price).`,
+    'Expect a dip around 30 and 90 days after listing, when anchor investors may sell; do not panic-sell then if results are fine.',
+    'Check each quarterly result: if sales or profit fall two quarters in a row, exit.',
+    'Not allotted? Buy only after listing if it holds above the issue price for 2–3 weeks.'] };
+}
+
+export function ipoVerdict(x, d = {}, w = {}) {
+  const L = listingPlan(x, d, w);
+  return { ...L, hold: holdPlan(x, d, w, L) };
+}
+
 function IpoPage({ onBack }) {
   const { feed, run } = useApp();
   const [news, setNews] = useState(null);
@@ -472,8 +516,13 @@ function IpoPage({ onBack }) {
                     <Badge text={r.v} color={col} />
                     <Text style={[styles.small, { flex: 1 }]}>{r.why}</Text>
                   </View>
-                  <Text style={{ color: C.text, fontSize: 12, fontWeight: '800', marginTop: 6 }}>{r.v === 'Take' ? 'Plan if you take it' : r.v === 'Skip' ? 'Plan: skip it' : 'Plan: wait'}</Text>
+                  <Text style={{ color: C.text, fontSize: 12, fontWeight: '800', marginTop: 6 }}>For listing gains: {r.v === 'Take' ? 'TAKE' : r.v === 'Skip' ? 'SKIP' : 'WAIT'}</Text>
                   {(r.plan || []).map((t, i) => <Text key={i} style={[styles.small, { marginTop: 2 }]}>{i + 1}. {t}</Text>)}
+                  {r.hold && <>
+                    <Text style={{ color: r.hold.v === 'Take' ? C.green : r.hold.v === 'Skip' ? C.red : C.amber, fontSize: 12, fontWeight: '800', marginTop: 8 }}>For holding long term: {r.hold.v === 'Take' ? 'TAKE' : r.hold.v === 'Skip' ? 'SKIP' : 'WAIT'}</Text>
+                    <Text style={[styles.small, { marginTop: 2 }]}>{r.hold.why}</Text>
+                    {r.hold.plan.map((t, i) => <Text key={i} style={[styles.small, { marginTop: 2 }]}>{i + 1}. {t}</Text>)}
+                  </>}
                   </>); })()}
               </View>
             ))}

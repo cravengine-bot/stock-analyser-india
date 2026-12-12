@@ -1,5 +1,9 @@
 // Shown once after each update ("What's new"). Newest first.
 export const CHANGELOG = {
+  '5.5.5': [
+    'Each open IPO now has two separate answers: one for listing-day gains and one for holding long term (1–2 years), each with Take, Skip or Wait and its own plan, targets and exit level.',
+    'The long-term view looks at how much money goes into the business, how strongly big institutions bid, retail hype, SME risk and the news. Not backtested.',
+  ],
   '5.5.4': [
     'IPO verdict is now Take, Skip or Wait, with a step-by-step plan for each: how to apply, what to do on listing day, when to sell, and what to do if you skip it.',
     'Targets and the exit level are now worked out for each IPO from its own numbers (institutional demand, overall demand, owners selling, market trend, recent IPOs, news) instead of fixed percentages. Not backtested.',
